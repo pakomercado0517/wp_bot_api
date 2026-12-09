@@ -1,0 +1,17 @@
+node_modules/
+dist/
+coverage/
+generated/
+src/generated/
+docs/scratch/
+
+
+.env
+.env.local
+.env.*.local
+
+*.log
+.DS_Store
+.idea/
+.vscode/
+*.tsbuildinfo

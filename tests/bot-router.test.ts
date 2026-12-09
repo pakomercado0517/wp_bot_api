@@ -1,0 +1,371 @@
+import { describe, expect, it } from 'vitest';
+import { routeMessage } from '../src/bot/router.js';
+import type { RouteInput } from '../src/types/bot.js';
+
+const baseInput: RouteInput = {
+  botActive: true,
+  handoffStatus: 'BOT_HANDLING',
+  step: 'MENU',
+  context: {},
+  text: 'hola',
+  business: {
+    name: 'Barbería Demo',
+    timezone: 'America/Mexico_City',
+    welcomeMessage: '¡Hola! Bienvenido a Barbería Demo.',
+    address: 'Av. Insurgentes Sur 1234, CDMX',
+    mapsUrl: 'https://maps.google.com/?q=demo',
+    paymentMethods: 'Efectivo y transferencia',
+    hours: [
+      { weekday: 1, opensAt: '10:00', closesAt: '19:00' },
+      { weekday: 5, opensAt: '10:00', closesAt: '20:00' },
+    ],
+  },
+  staff: [{ id: 'staff-demo', name: 'Dueño Demo' }],
+  products: [
+    {
+      id: 'svc-corte',
+      name: 'Corte clásico',
+      description: 'Con lavado',
+      price: '250.00',
+      currency: 'MXN',
+      durationMinutes: 30,
+    },
+    {
+      id: 'svc-barba',
+      name: 'Barba',
+      description: null,
+      price: '180.00',
+      currency: 'MXN',
+      durationMinutes: 20,
+    },
+  ],
+};
+
+const bookingFixture = {
+  availableDays: ['2025-03-10', '2025-03-11'],
+  availableSlots: [
+    { startsAtUtc: '2025-03-10T16:00:00.000Z', label: '10:00' },
+    { startsAtUtc: '2025-03-10T16:30:00.000Z', label: '10:30' },
+  ],
+};
+
+describe('routeMessage', () => {
+  it('returns null when the bot is inactive', () => {
+    const result = routeMessage({ ...baseInput, botActive: false, text: '1' });
+    expect(result.reply).toBeNull();
+    expect(result.step).toBe('MENU');
+  });
+
+  it('returns null during HUMAN_HANDLING', () => {
+    const result = routeMessage({
+      ...baseInput,
+      handoffStatus: 'HUMAN_HANDLING',
+      text: '1',
+    });
+    expect(result.reply).toBeNull();
+  });
+
+  it('shows the menu on greeting', () => {
+    const result = routeMessage({ ...baseInput, text: 'hola' });
+    expect(result.step).toBe('MENU');
+    expect(result.reply).toContain('¡Hola! Bienvenido a Barbería Demo.');
+    expect(result.reply).toContain('1. Ver catálogo');
+    expect(result.reply).toContain('4. Hablar con una persona');
+    expect(result.reply).not.toContain('No reconocí esa opción');
+  });
+
+  it('shows the menu for common greetings with punctuation or emoji', () => {
+    const greetings = ['Hola!', '¡Hola!', 'Hola 👋', 'Buenos días', 'buenas tardes'];
+    for (const text of greetings) {
+      const result = routeMessage({ ...baseInput, text });
+      expect(result.step).toBe('MENU');
+      expect(result.reply).toContain('1. Ver catálogo');
+      expect(result.reply).not.toContain('No reconocí esa opción');
+    }
+  });
+
+  it('opens the catalog with option 1', () => {
+    const result = routeMessage({ ...baseInput, text: '1' });
+    expect(result.step).toBe('CATALOG');
+    expect(result.reply).toContain('Corte clásico');
+    expect(result.reply).toContain('250.00');
+    expect(result.reply).toContain('Barba');
+  });
+
+  it('opens the catalog when option 1 has trailing punctuation', () => {
+    const result = routeMessage({ ...baseInput, text: '1)' });
+    expect(result.step).toBe('CATALOG');
+    expect(result.reply).toContain('Corte clásico');
+  });
+
+  it('starts booking with option 2', () => {
+    const result = routeMessage({ ...baseInput, text: '2' });
+    expect(result.step).toBe('BOOK_SERVICE');
+    expect(result.reply).toContain('elige un servicio');
+    expect(result.reply).toContain('Corte clásico');
+    expect(result.context).toEqual({});
+  });
+
+  it('returns FAQ with hours, address, maps and payments', () => {
+    const result = routeMessage({ ...baseInput, text: '3' });
+    expect(result.step).toBe('MENU');
+    expect(result.reply).toContain('Lunes: 10:00 – 19:00');
+    expect(result.reply).toContain('Av. Insurgentes Sur 1234, CDMX');
+    expect(result.reply).toContain('https://maps.google.com/?q=demo');
+    expect(result.reply).toContain('Efectivo y transferencia');
+  });
+
+  it('hands off to a human with option 4', () => {
+    const result = routeMessage({ ...baseInput, text: '4' });
+    expect(result.reply).toContain('pasando con una persona');
+    expect(result.handoffStatus).toBe('HUMAN_HANDLING');
+  });
+
+  it('returns to MENU with 0 from CATALOG', () => {
+    const result = routeMessage({
+      ...baseInput,
+      step: 'CATALOG',
+      text: '0',
+    });
+    expect(result.step).toBe('MENU');
+    expect(result.reply).toContain('1. Ver catálogo');
+  });
+
+  it('repeats the menu on invalid MENU input', () => {
+    const result = routeMessage({ ...baseInput, text: 'xyz' });
+    expect(result.step).toBe('MENU');
+    expect(result.reply).toContain('No reconocí esa opción');
+    expect(result.reply).toContain('1. Ver catálogo');
+  });
+
+  it('does not treat a greeting mixed with another request as a greeting', () => {
+    const result = routeMessage({ ...baseInput, text: 'hola quiero una cita' });
+    expect(result.step).toBe('MENU');
+    expect(result.reply).toContain('No reconocí esa opción');
+    expect(result.reply).toContain('1. Ver catálogo');
+  });
+
+  it('stays on the date step when the customer greets mid-booking', () => {
+    const result = routeMessage({
+      ...baseInput,
+      step: 'BOOK_DATE',
+      text: 'hola',
+      context: {
+        productName: 'Corte clásico',
+        offeredDays: bookingFixture.availableDays,
+      },
+      booking: {
+        availableDays: bookingFixture.availableDays,
+        availableSlots: [],
+      },
+    });
+    expect(result.step).toBe('BOOK_DATE');
+    expect(result.reply).toContain('No reconocí esa opción');
+  });
+
+  it('happy path: service → day → slot → confirm', () => {
+    const service = routeMessage({
+      ...baseInput,
+      step: 'BOOK_SERVICE',
+      text: '1',
+      booking: {
+        availableDays: bookingFixture.availableDays,
+        availableSlots: [],
+      },
+    });
+    expect(service.step).toBe('BOOK_DATE');
+    expect(service.context.productServiceId).toBe('svc-corte');
+    expect(service.context.offeredDays).toEqual(bookingFixture.availableDays);
+    expect(service.reply).toContain('elige un día');
+
+    const day = routeMessage({
+      ...baseInput,
+      step: 'BOOK_DATE',
+      context: service.context,
+      text: '1',
+      booking: bookingFixture,
+    });
+    expect(day.step).toBe('BOOK_SLOT');
+    expect(day.context.selectedDate).toBe('2025-03-10');
+    expect(day.reply).toContain('10:00');
+    expect(day.reply).toContain('10:30');
+
+    const slot = routeMessage({
+      ...baseInput,
+      step: 'BOOK_SLOT',
+      context: day.context,
+      text: '1',
+      booking: bookingFixture,
+    });
+    expect(slot.step).toBe('BOOK_CONFIRM');
+    expect(slot.context.selectedSlotStartsAt).toBe(
+      '2025-03-10T16:00:00.000Z',
+    );
+    expect(slot.reply).toContain('Confirmar cita');
+    expect(slot.reply).toContain('Corte clásico');
+
+    const confirm = routeMessage({
+      ...baseInput,
+      step: 'BOOK_CONFIRM',
+      context: slot.context,
+      text: '1',
+      booking: bookingFixture,
+    });
+    expect(confirm.step).toBe('MENU');
+    expect(confirm.appointment).toEqual({
+      productServiceId: 'svc-corte',
+      startsAt: '2025-03-10T16:00:00.000Z',
+      endsAt: '2025-03-10T16:30:00.000Z',
+      staffId: 'staff-demo',
+    });
+    expect(confirm.reply).toContain('quedó agendada');
+    expect(confirm.reply).toContain('Dueño Demo');
+    expect(confirm.context).toEqual({});
+  });
+
+  it('returns to BOOK_SLOT when confirmation is declined', () => {
+    const result = routeMessage({
+      ...baseInput,
+      step: 'BOOK_CONFIRM',
+      context: {
+        productServiceId: 'svc-corte',
+        productName: 'Corte clásico',
+        durationMinutes: 30,
+        selectedDate: '2025-03-10',
+        selectedSlotStartsAt: '2025-03-10T16:00:00.000Z',
+        offeredSlots: bookingFixture.availableSlots.map((s) => s.startsAtUtc),
+      },
+      text: 'no',
+      booking: bookingFixture,
+    });
+
+    expect(result.step).toBe('BOOK_SLOT');
+    expect(result.appointment).toBeUndefined();
+    expect(result.context.selectedSlotStartsAt).toBeUndefined();
+    expect(result.reply).toContain('10:00');
+  });
+
+  it('stays on BOOK_SERVICE when there are no available days', () => {
+    const result = routeMessage({
+      ...baseInput,
+      step: 'BOOK_SERVICE',
+      text: '1',
+      booking: { availableDays: [], availableSlots: [] },
+    });
+
+    expect(result.step).toBe('BOOK_SERVICE');
+    expect(result.reply).toContain('No hay días disponibles');
+    expect(result.reply).toContain('Corte clásico');
+  });
+
+  it('clears booking context when returning to menu with 0', () => {
+    const result = routeMessage({
+      ...baseInput,
+      step: 'BOOK_DATE',
+      context: {
+        productServiceId: 'svc-corte',
+        productName: 'Corte clásico',
+        durationMinutes: 30,
+        offeredDays: bookingFixture.availableDays,
+      },
+      text: '0',
+      booking: bookingFixture,
+    });
+
+    expect(result.step).toBe('MENU');
+    expect(result.context).toEqual({});
+  });
+
+  it('asks who will attend when more than one person is active', () => {
+    const staff = [
+      { id: 'staff-a', name: 'Luis' },
+      { id: 'staff-b', name: 'Ana' },
+    ];
+    const service = routeMessage({
+      ...baseInput,
+      staff,
+      step: 'BOOK_SERVICE',
+      text: '1',
+      booking: { availableDays: [], availableSlots: [] },
+    });
+
+    expect(service.step).toBe('BOOK_STAFF');
+    expect(service.context.staffId).toBeUndefined();
+    expect(service.reply).toContain('Luis');
+    expect(service.reply).toContain('Ana');
+    expect(service.reply).toContain('Quien esté disponible');
+
+    const anyone = routeMessage({
+      ...baseInput,
+      staff,
+      step: 'BOOK_STAFF',
+      context: service.context,
+      text: '3',
+      booking: {
+        availableDays: bookingFixture.availableDays,
+        availableSlots: [],
+      },
+    });
+
+    expect(anyone.step).toBe('BOOK_DATE');
+    expect(anyone.context.assignAnyStaff).toBe(true);
+    expect(anyone.context.staffId).toBeUndefined();
+
+    const chosen = routeMessage({
+      ...baseInput,
+      staff,
+      step: 'BOOK_STAFF',
+      context: service.context,
+      text: '2',
+      booking: {
+        availableDays: bookingFixture.availableDays,
+        availableSlots: [],
+      },
+    });
+
+    expect(chosen.step).toBe('BOOK_DATE');
+    expect(chosen.context.staffId).toBe('staff-b');
+    expect(chosen.context.staffName).toBe('Ana');
+    expect(chosen.context.assignAnyStaff).toBeUndefined();
+  });
+
+  it('stays on the menu when nobody can attend', () => {
+    const result = routeMessage({
+      ...baseInput,
+      staff: [],
+      text: '2',
+    });
+
+    expect(result.step).toBe('MENU');
+    expect(result.reply).toContain('no hay quien atienda');
+  });
+
+  it('names whoever is free when the customer does not choose a person', () => {
+    const result = routeMessage({
+      ...baseInput,
+      staff: [
+        { id: 'staff-a', name: 'Luis' },
+        { id: 'staff-b', name: 'Ana' },
+      ],
+      step: 'BOOK_CONFIRM',
+      context: {
+        productServiceId: 'svc-corte',
+        productName: 'Corte clásico',
+        durationMinutes: 30,
+        assignAnyStaff: true,
+        selectedDate: '2025-03-10',
+        selectedSlotStartsAt: '2025-03-10T16:00:00.000Z',
+      },
+      text: '1',
+    });
+
+    expect(result.step).toBe('MENU');
+    expect(result.appointment).toEqual({
+      productServiceId: 'svc-corte',
+      startsAt: '2025-03-10T16:00:00.000Z',
+      endsAt: '2025-03-10T16:30:00.000Z',
+      assignAnyStaff: true,
+    });
+    expect(result.reply).toContain('quien esté libre');
+  });
+});

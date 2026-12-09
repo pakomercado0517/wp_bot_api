@@ -1,0 +1,13 @@
+---
+description: Los logs no incluyen el cuerpo ni el teléfono de un mensaje de WhatsApp
+alwaysApply: true
+---
+
+# Mensajes de WhatsApp en logs
+
+- El texto del mensaje, el nombre del contacto y el teléfono completo no entran en los logs.
+- Para seguir un evento bastan el id del mensaje, el id del negocio y el paso del flujo.
+
+```ts
+logger.info({ businessId, messageId, step }, "Mensaje entrante procesado");
+```

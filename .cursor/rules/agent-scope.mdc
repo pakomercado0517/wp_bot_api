@@ -1,0 +1,10 @@
+---
+description: Solo se modifica el repositorio cuando la instrucción lo pide
+alwaysApply: true
+---
+
+# Alcance de los cambios
+
+- Modifica archivos solo cuando la instrucción actual lo pida.
+- Trabaja sobre el código que ya existe. No adelantes tareas del checklist ni refactorices archivos fuera de ese pedido.
+- Si el cambio revela un problema en otro archivo, coméntalo y espera confirmación antes de tocarlo.

@@ -1,0 +1,19 @@
+---
+description: Un solo PrismaClient, respuestas sin filas crudas y transacciones
+alwaysApply: true
+---
+
+# PostgreSQL y Prisma
+
+- El único cliente es el de `src/lib/prisma.ts`. Prohibido crear otro `PrismaClient`.
+- Una respuesta HTTP no devuelve el objeto crudo de Prisma. La consulta usa `select` u `omit` y deja fuera `password`, `passwordHash` y tokens.
+- Si una operación escribe en más de una tabla, el service la envuelve en `prisma.$transaction()`.
+
+```ts
+await prisma.$transaction(async (tx) => {
+  const customer = await tx.customer.create({ data: customerData });
+  await tx.conversation.create({
+    data: { customerId: customer.id, businessId },
+  });
+});
+```

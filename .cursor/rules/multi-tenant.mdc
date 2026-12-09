@@ -1,0 +1,16 @@
+---
+description: Toda query de negocio filtra por businessId resuelto en el servidor
+alwaysApply: true
+---
+
+# Multi-tenant
+
+- Cada lectura y escritura de datos de un negocio incluye `businessId`.
+- Ese id sale de la instancia de WhatsApp o del usuario autenticado. No sale del body, del query ni del teléfono que escribe.
+- Un usuario del negocio A no lee ni escribe datos del negocio B.
+
+```ts
+await prisma.productService.findMany({
+  where: { businessId: user.businessId, isAvailable: true },
+});
+```

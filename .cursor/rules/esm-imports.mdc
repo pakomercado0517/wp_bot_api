@@ -1,0 +1,15 @@
+---
+description: Los imports relativos ESM llevan sufijo .js
+alwaysApply: true
+---
+
+# Imports ESM
+
+Con `NodeNext`, todo import relativo lleva sufijo `.js`. Ese sufijo apunta al archivo `.ts` de origen.
+
+```ts
+import { AppError } from "../middleware/error-handler.js";
+import { env } from "../config/env.js";
+```
+
+Los paquetes instalados se importan por su nombre, sin sufijo.

@@ -1,0 +1,15 @@
+---
+description: Toda entrada externa se valida con Zod antes del controller
+alwaysApply: true
+---
+
+# Validación con Zod
+
+- El esquema se define primero. El tipo sale de `z.infer<typeof schema>`.
+- El esquema y el tipo viven en `src/types/<modulo>.ts`.
+- `req.body`, `req.query` y `req.params` pasan por un middleware de Zod antes del controller. El controller recibe datos ya validados.
+- `process.env` se lee una sola vez, en `src/config/env.ts`, con un esquema Zod al arrancar. Ningún otro archivo usa `process.env`.
+
+```ts
+router.post("/login", validate({ body: loginSchema }), loginController);
+```

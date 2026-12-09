@@ -1,0 +1,16 @@
+---
+description: Fechas con Luxon y persistencia en UTC
+alwaysApply: true
+---
+
+# Fechas y zonas horarias
+
+- Prohibido `new Date()` para crear, sumar, formatear o comparar fechas. Eso se hace con `DateTime` de Luxon.
+- Lo que se persiste en PostgreSQL va en UTC, con `.toUTC().toJSDate()`.
+- Una hora de pared del negocio se interpreta en su zona y después se pasa a UTC.
+
+```ts
+const startsAt = DateTime.fromISO(input, { zone: business.timezone })
+  .toUTC()
+  .toJSDate();
+```

@@ -1,0 +1,22 @@
+---
+description: Cada módulo separa routes, controller y service
+alwaysApply: true
+---
+
+# Estructura de módulos
+
+Cada endpoint vive en `src/modules/<modulo>/` con estos archivos:
+
+- `routes.ts` recibe la petición, aplica middleware (auth, validación) y entrega al controller.
+- `controller.ts` orquesta: lee lo ya validado, llama al service y responde. Cada método cabe en pocas líneas.
+- `service.ts` contiene la lógica, el acceso a la base y el armado de la respuesta.
+
+Los controllers async van envueltos en `asyncHandler`. Si una tarea repite try/catch o mapeo, se extrae un handler reutilizable en lugar de copiar el bloque.
+
+```ts
+export const verifyToken = asyncHandler(async (req: AuthRequest, res: Response) => {
+  const user = req.user!;
+  const response = await verifyTokenService(user.id);
+  res.status(200).json(response);
+});
+```

@@ -1,0 +1,236 @@
+import { DateTime } from 'luxon';
+
+export type SlotHour = {
+  weekday: number;
+  opensAt: string;
+  closesAt: string;
+};
+
+export type SlotAppointment = {
+  startsAt: Date;
+  endsAt: Date;
+};
+
+export type AvailableSlot = {
+  startsAtUtc: string;
+  label: string;
+};
+
+export type StaffBoundAppointment = SlotAppointment & {
+  staffId: string;
+};
+
+type ListDaysInput = {
+  timezone: string;
+  hours: SlotHour[];
+  durationMinutes: number;
+  appointments: SlotAppointment[];
+  from: DateTime;
+  dayCount: number;
+};
+
+type ListSlotsInput = {
+  timezone: string;
+  date: string;
+  hours: SlotHour[];
+  durationMinutes: number;
+  appointments: SlotAppointment[];
+  now: DateTime;
+};
+
+function overlaps(
+  startMs: number,
+  endMs: number,
+  appointments: SlotAppointment[],
+): boolean {
+  return appointments.some((appointment) => {
+    const apptStart = appointment.startsAt.getTime();
+    const apptEnd = appointment.endsAt.getTime();
+    return startMs < apptEnd && endMs > apptStart;
+  });
+}
+
+function hourForWeekday(
+  hours: SlotHour[],
+  weekday: number,
+): SlotHour | undefined {
+  return hours.find((hour) => hour.weekday === weekday);
+}
+
+/** Luxon weekday (Mon=1..Sun=7) → schema weekday (Sun=0..Sat=6). */
+function toSchemaWeekday(luxonWeekday: number): number {
+  return luxonWeekday === 7 ? 0 : luxonWeekday;
+}
+
+export function listAvailableSlots(input: ListSlotsInput): AvailableSlot[] {
+  const day = DateTime.fromISO(input.date, { zone: input.timezone });
+  if (!day.isValid) {
+    return [];
+  }
+
+  const businessHour = hourForWeekday(
+    input.hours,
+    toSchemaWeekday(day.weekday),
+  );
+  if (!businessHour) {
+    return [];
+  }
+
+  const [openHour, openMinute] = businessHour.opensAt.split(':').map(Number);
+  const [closeHour, closeMinute] = businessHour.closesAt.split(':').map(Number);
+
+  if (
+    openHour === undefined ||
+    openMinute === undefined ||
+    closeHour === undefined ||
+    closeMinute === undefined ||
+    Number.isNaN(openHour) ||
+    Number.isNaN(openMinute) ||
+    Number.isNaN(closeHour) ||
+    Number.isNaN(closeMinute)
+  ) {
+    return [];
+  }
+
+  let cursor = day.set({
+    hour: openHour,
+    minute: openMinute,
+    second: 0,
+    millisecond: 0,
+  });
+  const closes = day.set({
+    hour: closeHour,
+    minute: closeMinute,
+    second: 0,
+    millisecond: 0,
+  });
+
+  const nowUtc = input.now.toUTC();
+  const slots: AvailableSlot[] = [];
+
+  while (cursor.plus({ minutes: input.durationMinutes }) <= closes) {
+    const end = cursor.plus({ minutes: input.durationMinutes });
+    const startUtc = cursor.toUTC();
+    const endUtc = end.toUTC();
+
+    if (startUtc >= nowUtc) {
+      const startMs = startUtc.toMillis();
+      const endMs = endUtc.toMillis();
+      if (!overlaps(startMs, endMs, input.appointments)) {
+        slots.push({
+          startsAtUtc: startUtc.toISO()!,
+          label: cursor.toFormat('HH:mm'),
+        });
+      }
+    }
+
+    cursor = cursor.plus({ minutes: input.durationMinutes });
+  }
+
+  return slots;
+}
+
+export function listAvailableDays(input: ListDaysInput): string[] {
+  const start = input.from.setZone(input.timezone).startOf('day');
+  const days: string[] = [];
+
+  for (let offset = 0; offset < input.dayCount; offset += 1) {
+    const day = start.plus({ days: offset });
+    const date = day.toISODate();
+    if (date === null) {
+      continue;
+    }
+
+    const slots = listAvailableSlots({
+      timezone: input.timezone,
+      date,
+      hours: input.hours,
+      durationMinutes: input.durationMinutes,
+      appointments: input.appointments,
+      now: input.from,
+    });
+
+    if (slots.length > 0) {
+      days.push(date);
+    }
+  }
+
+  return days;
+}
+
+type StaffSlotsInput = {
+  timezone: string;
+  date: string;
+  hours: SlotHour[];
+  durationMinutes: number;
+  staffIds: string[];
+  appointments: StaffBoundAppointment[];
+  now: DateTime;
+};
+
+function slotsForOneStaff(
+  input: StaffSlotsInput,
+  staffId: string,
+): AvailableSlot[] {
+  return listAvailableSlots({
+    timezone: input.timezone,
+    date: input.date,
+    hours: input.hours,
+    durationMinutes: input.durationMinutes,
+    appointments: input.appointments.filter(
+      (appointment) => appointment.staffId === staffId,
+    ),
+    now: input.now,
+  });
+}
+
+/** Hueco libre si al menos una de las personas lo tiene libre. */
+export function listAvailableSlotsForStaff(input: StaffSlotsInput): AvailableSlot[] {
+  const merged = new Map<string, AvailableSlot>();
+
+  for (const staffId of input.staffIds) {
+    for (const slot of slotsForOneStaff(input, staffId)) {
+      if (!merged.has(slot.startsAtUtc)) {
+        merged.set(slot.startsAtUtc, slot);
+      }
+    }
+  }
+
+  return [...merged.values()].sort((left, right) =>
+    left.startsAtUtc.localeCompare(right.startsAtUtc),
+  );
+}
+
+export function listAvailableDaysForStaff(
+  input: Omit<StaffSlotsInput, 'date'> & {
+    from: DateTime;
+    dayCount: number;
+  },
+): string[] {
+  const start = input.from.setZone(input.timezone).startOf('day');
+  const days: string[] = [];
+
+  for (let offset = 0; offset < input.dayCount; offset += 1) {
+    const day = start.plus({ days: offset });
+    const date = day.toISODate();
+    if (date === null) {
+      continue;
+    }
+
+    const slots = listAvailableSlotsForStaff({
+      timezone: input.timezone,
+      date,
+      hours: input.hours,
+      durationMinutes: input.durationMinutes,
+      staffIds: input.staffIds,
+      appointments: input.appointments,
+      now: input.from,
+    });
+
+    if (slots.length > 0) {
+      days.push(date);
+    }
+  }
+
+  return days;
+}

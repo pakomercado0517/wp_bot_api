@@ -1,0 +1,20 @@
+---
+description: El router del bot es una función pura y se calla durante el handoff
+alwaysApply: true
+---
+
+# Router del bot
+
+- El router no importa Express, Prisma ni Evolution. Recibe el paso, el contexto y el texto, y devuelve la respuesta y el paso siguiente.
+- Con el bot apagado o la conversación en `HUMAN_HANDLING`, la respuesta es `null`.
+- Ese comportamiento se prueba con Vitest, sin un teléfono conectado.
+
+```ts
+export function routeMessage(input: RouteInput): RouteResult {
+  if (!input.botActive || input.handoffStatus === "HUMAN_HANDLING") {
+    return { reply: null, step: input.step, context: input.context };
+  }
+
+  return { reply: "Hola. Elige una opción.", step: "MENU", context: input.context };
+}
+```

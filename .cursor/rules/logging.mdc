@@ -1,0 +1,17 @@
+---
+description: Logs solo con Pino, objeto primero y campos sensibles redactados
+alwaysApply: true
+---
+
+# Logging con Pino
+
+- Los logs usan la instancia de `src/lib/logger.ts`: `logger.info`, `logger.warn`, `logger.error`. `console.log` solo si la instrucción lo pide para depurar.
+- El primer argumento es un objeto y el segundo es el mensaje: `logger.error({ err, userId }, "Fallo al verificar el token")`.
+- El logger redacta `password`, `passwordHash`, `token` y `authorization`.
+
+```ts
+redact: {
+  paths: ["password", "passwordHash", "token", "authorization", "*.password", "*.token", "req.headers.authorization"],
+  censor: "[Redacted]",
+},
+```

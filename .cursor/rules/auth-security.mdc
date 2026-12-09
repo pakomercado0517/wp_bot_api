@@ -1,0 +1,15 @@
+---
+description: Contraseñas con bcrypt y JWT de acceso de corta duración
+alwaysApply: true
+---
+
+# Seguridad y autenticación
+
+- La contraseña se guarda solo con `bcrypt.hash(plain, 12)` y se comprueba con `bcrypt.compare()`. Nunca en texto plano, ni en logs, ni en respuestas.
+- El access token expira en `15m`. El secreto sale de `JWT_SECRET` en el entorno, no de un literal.
+- Un middleware dedicado verifica el JWT e inyecta el usuario tipado en `req.user`. Las rutas protegidas usan ese middleware antes del controller.
+
+```ts
+const passwordHash = await bcrypt.hash(password, 12);
+const accessToken = jwt.sign({ sub: user.id }, env.JWT_SECRET, { expiresIn: "15m" });
+```

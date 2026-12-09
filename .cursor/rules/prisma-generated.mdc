@@ -1,0 +1,10 @@
+---
+description: El esquema Prisma es la fuente y el cliente generado no se edita
+alwaysApply: true
+---
+
+# Cliente generado de Prisma
+
+- `prisma/schema.prisma` es la fuente de verdad de los modelos.
+- Prohibido editar `src/generated/`. Se regenera con `pnpm prisma:generate`.
+- Un cambio de modelo se hace en el esquema y en una migración, no parchando el cliente.

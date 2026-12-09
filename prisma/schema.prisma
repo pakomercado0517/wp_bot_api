@@ -1,0 +1,244 @@
+generator client {
+  provider        = "prisma-client"
+  output          = "../src/generated/prisma"
+  previewFeatures = ["partialIndexes"]
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum HandoffStatus {
+  BOT_HANDLING
+  HUMAN_HANDLING
+  RESOLVED
+}
+
+enum FlowStep {
+  MENU
+  CATALOG
+  BOOK_SERVICE
+  BOOK_STAFF
+  BOOK_DATE
+  BOOK_SLOT
+  BOOK_CONFIRM
+}
+
+enum MessageAuthor {
+  CUSTOMER
+  BOT
+  HUMAN
+}
+
+enum MessageDirection {
+  INBOUND
+  OUTBOUND
+}
+
+enum AppointmentStatus {
+  PENDING
+  CONFIRMED
+  CANCELLED
+}
+
+enum UserRole {
+  OWNER
+  STAFF
+}
+
+enum AuthActionTokenType {
+  EMAIL_VERIFICATION
+  PASSWORD_RESET
+}
+
+model Business {
+  id                     String   @id @default(cuid())
+  name                   String
+  timezone               String
+  evolutionInstanceName  String   @unique @map("evolution_instance_name")
+  whatsappPhoneNumberId  String?  @unique @map("whatsapp_phone_number_id")
+  isBotActive            Boolean  @default(true) @map("is_bot_active")
+  welcomeMessage         String   @map("welcome_message")
+  address                String
+  mapsUrl                String   @map("maps_url")
+  paymentMethods         String   @map("payment_methods")
+  handoffTimeoutMinutes  Int      @default(120) @map("handoff_timeout_minutes")
+  createdAt              DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt              DateTime @updatedAt @map("updated_at") @db.Timestamptz
+
+  hours          BusinessHour[]
+  users          User[]
+  productServices ProductService[]
+  staff          Staff[]
+  customers      Customer[]
+  conversations  Conversation[]
+  appointments   Appointment[]
+
+  @@map("businesses")
+}
+
+model BusinessHour {
+  id         String   @id @default(cuid())
+  businessId String   @map("business_id")
+  weekday    Int
+  opensAt    String   @map("opens_at")
+  closesAt   String   @map("closes_at")
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt  DateTime @updatedAt @map("updated_at") @db.Timestamptz
+
+  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+
+  @@unique([businessId, weekday])
+  @@map("business_hours")
+}
+
+model User {
+  id              String    @id @default(cuid())
+  businessId      String    @map("business_id")
+  email           String    @unique
+  passwordHash    String    @map("password_hash")
+  name            String
+  role            UserRole  @default(OWNER)
+  emailVerifiedAt DateTime? @map("email_verified_at") @db.Timestamptz
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt       DateTime  @updatedAt @map("updated_at") @db.Timestamptz
+
+  business         Business          @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  refreshTokens    RefreshToken[]
+  authActionTokens AuthActionToken[]
+
+  @@map("users")
+}
+
+model RefreshToken {
+  id        String    @id @default(cuid())
+  userId    String    @map("user_id")
+  tokenHash String    @unique @map("token_hash")
+  expiresAt DateTime  @map("expires_at") @db.Timestamptz
+  revokedAt DateTime? @map("revoked_at") @db.Timestamptz
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("refresh_tokens")
+}
+
+model AuthActionToken {
+  id        String              @id @default(cuid())
+  userId    String              @map("user_id")
+  type      AuthActionTokenType
+  tokenHash String              @unique @map("token_hash")
+  expiresAt DateTime            @map("expires_at") @db.Timestamptz
+  usedAt    DateTime?           @map("used_at") @db.Timestamptz
+  createdAt DateTime            @default(now()) @map("created_at") @db.Timestamptz
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("auth_action_tokens")
+}
+
+model ProductService {
+  id              String   @id @default(cuid())
+  businessId      String   @map("business_id")
+  name            String
+  description     String?
+  price           Decimal  @db.Decimal(10, 2)
+  currency        String   @default("MXN")
+  durationMinutes Int      @map("duration_minutes")
+  isAvailable     Boolean  @default(true) @map("is_available")
+  sortOrder       Int      @default(0) @map("sort_order")
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt       DateTime @updatedAt @map("updated_at") @db.Timestamptz
+
+  business     Business      @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  appointments Appointment[]
+
+  @@map("product_services")
+}
+
+model Staff {
+  id         String   @id @default(cuid())
+  businessId String   @map("business_id")
+  name       String
+  isActive   Boolean  @default(true) @map("is_active")
+  sortOrder  Int      @default(0) @map("sort_order")
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt  DateTime @updatedAt @map("updated_at") @db.Timestamptz
+
+  business     Business      @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  appointments Appointment[]
+
+  @@index([businessId])
+  @@map("staff")
+}
+
+model Customer {
+  id                String    @id @default(cuid())
+  businessId        String    @map("business_id")
+  phoneNumber       String    @map("phone_number")
+  name              String?
+  lastInteractionAt DateTime? @map("last_interaction_at") @db.Timestamptz
+  createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt         DateTime  @updatedAt @map("updated_at") @db.Timestamptz
+
+  business      Business       @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  conversation  Conversation?
+  appointments  Appointment[]
+
+  @@unique([businessId, phoneNumber])
+  @@map("customers")
+}
+
+model Conversation {
+  id            String        @id @default(cuid())
+  businessId    String        @map("business_id")
+  customerId    String        @unique @map("customer_id")
+  handoffStatus HandoffStatus @default(BOT_HANDLING) @map("handoff_status")
+  flowStep      FlowStep      @default(MENU) @map("flow_step")
+  flowContext   Json          @default("{}") @map("flow_context")
+  lastMessageAt DateTime?     @map("last_message_at") @db.Timestamptz
+  createdAt     DateTime      @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt     DateTime      @updatedAt @map("updated_at") @db.Timestamptz
+
+  business Business  @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  customer Customer  @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  messages Message[]
+
+  @@map("conversations")
+}
+
+model Message {
+  id                 String           @id @default(cuid())
+  conversationId     String           @map("conversation_id")
+  whatsappMessageId  String           @unique @map("whatsapp_message_id")
+  body               String
+  author             MessageAuthor
+  direction          MessageDirection
+  createdAt          DateTime         @default(now()) @map("created_at") @db.Timestamptz
+
+  conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+
+  @@map("messages")
+}
+
+model Appointment {
+  id               String            @id @default(cuid())
+  businessId       String            @map("business_id")
+  customerId       String            @map("customer_id")
+  productServiceId String            @map("product_service_id")
+  staffId          String            @map("staff_id")
+  startsAt         DateTime          @map("starts_at") @db.Timestamptz
+  endsAt           DateTime          @map("ends_at") @db.Timestamptz
+  status           AppointmentStatus @default(PENDING)
+  createdAt        DateTime          @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt        DateTime          @updatedAt @map("updated_at") @db.Timestamptz
+
+  business       Business       @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  customer       Customer       @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  productService ProductService @relation(fields: [productServiceId], references: [id], onDelete: Restrict)
+  staff          Staff          @relation(fields: [staffId], references: [id], onDelete: Restrict)
+
+  @@unique([staffId, startsAt], map: "appointments_staff_id_starts_at_active_key", where: raw("status = ANY (ARRAY['PENDING'::\"AppointmentStatus\", 'CONFIRMED'::\"AppointmentStatus\"])"))
+  @@index([businessId, startsAt])
+  @@map("appointments")
+}

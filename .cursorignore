@@ -1,0 +1,48 @@
+# 1. Seguridad y Secretos (Crucial para no enviar claves a los modelos)
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.cert
+secrets/
+credentials.json
+
+# 2. Dependencias y Compilación (Acelera la indexación)
+node_modules/
+venv/
+.venv/
+vendor/
+dist/
+build/
+.next/
+out/
+coverage/
+
+# 3. Archivos grandes o generados automáticamente (Consumen contexto inútil)
+package-lock.json
+yarn.lock
+pnpm-lock.yaml
+*.min.js
+*.min.css
+*.map
+*.sql
+*.sqlite
+*.db
+
+# 4. Logs, Caché y Archivos multimedia
+*.log
+.cache/
+.pytest_cache/
+__pycache__/
+*.png
+*.jpg
+*.jpeg
+*.gif
+*.mp4
+*.pdf
+*.zip
+
+# 5. Tus borradores temporales de IA (Para no confundir a Cursor con ideas viejas)
+docs/drafts/
+*.draft.md

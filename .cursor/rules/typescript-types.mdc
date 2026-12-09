@@ -1,0 +1,22 @@
+---
+description: Tipado estricto y tipos de cada módulo en src/types
+alwaysApply: true
+---
+
+# Tipado
+
+- Prohibido `any`, `object`, `Function` y `Record<string, any>`.
+- Un genérico de TypeScript sí se usa cuando el parámetro es un tipo concreto, como `z.infer<typeof schema>` o el resultado de una consulta Prisma.
+- `unknown` se estrecha en el mismo bloque antes de usarse.
+- Cada módulo declara sus tipos, interfaces y tipos inferidos en `src/types/<modulo>.ts`.
+- `src/types/express.d.ts` amplía `Request`. Routes, controllers y services no declaran esos tipos.
+
+```ts
+// src/types/auth.ts
+export const loginSchema = z.object({
+  email: z.string().email(),
+  password: z.string().min(8),
+});
+
+export type LoginBody = z.infer<typeof loginSchema>;
+```

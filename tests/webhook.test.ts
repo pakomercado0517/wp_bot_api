@@ -1,0 +1,403 @@
+import { createHmac } from 'node:crypto';
+import request from 'supertest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { DateTime } from 'luxon';
+import { createApp } from '../src/app.js';
+import { prisma } from '../src/lib/prisma.js';
+import { evolutionMessenger } from '../src/lib/whatsapp/evolution-client.js';
+
+vi.mock('../src/lib/whatsapp/evolution-client.js', () => ({
+  evolutionMessenger: {
+    sendText: vi.fn(),
+    showTyping: vi.fn(),
+  },
+}));
+
+const WEBHOOK_SECRET = process.env.WEBHOOK_SECRET ?? 'test-webhook-secret';
+const TEST_PHONE = '5215512345678';
+const INSTANCE_NAME = 'barberia-demo';
+
+const sendTextMock = vi.mocked(evolutionMessenger.sendText);
+const showTypingMock = vi.mocked(evolutionMessenger.showTyping);
+
+function textPayload(overrides: {
+  messageId: string;
+  fromMe?: boolean;
+  text?: string;
+  event?: string;
+  remoteJid?: string;
+}) {
+  return {
+    event: overrides.event ?? 'MESSAGES_UPSERT',
+    instance: INSTANCE_NAME,
+    data: {
+      key: {
+        remoteJid: overrides.remoteJid ?? `${TEST_PHONE}@s.whatsapp.net`,
+        fromMe: overrides.fromMe ?? false,
+        id: overrides.messageId,
+      },
+      pushName: 'Cliente Prueba',
+      message: {
+        conversation: overrides.text ?? 'Hola',
+      },
+      messageType: 'conversation',
+    },
+  };
+}
+
+async function ensureDemoBusiness(): Promise<string> {
+  const business = await prisma.business.upsert({
+    where: { evolutionInstanceName: INSTANCE_NAME },
+    update: {
+      isBotActive: true,
+      handoffTimeoutMinutes: 120,
+      welcomeMessage: 'Bienvenido',
+      address: 'Calle Demo 1',
+      mapsUrl: 'https://maps.google.com/?q=demo',
+      paymentMethods: 'Efectivo',
+    },
+    create: {
+      name: 'Barbería Demo',
+      timezone: 'America/Mexico_City',
+      evolutionInstanceName: INSTANCE_NAME,
+      isBotActive: true,
+      welcomeMessage: 'Bienvenido',
+      address: 'Calle Demo 1',
+      mapsUrl: 'https://maps.google.com/?q=demo',
+      paymentMethods: 'Efectivo',
+      handoffTimeoutMinutes: 120,
+    },
+    select: { id: true },
+  });
+  return business.id;
+}
+
+async function cleanupTestCustomer(businessId: string): Promise<void> {
+  const customer = await prisma.customer.findUnique({
+    where: {
+      businessId_phoneNumber: {
+        businessId,
+        phoneNumber: TEST_PHONE,
+      },
+    },
+    select: { id: true },
+  });
+
+  if (!customer) {
+    return;
+  }
+
+  const conversation = await prisma.conversation.findUnique({
+    where: { customerId: customer.id },
+    select: { id: true },
+  });
+
+  if (conversation) {
+    await prisma.message.deleteMany({
+      where: { conversationId: conversation.id },
+    });
+    await prisma.conversation.delete({ where: { id: conversation.id } });
+  }
+
+  await prisma.customer.delete({ where: { id: customer.id } });
+}
+
+describe('POST /webhooks/evolution/:secret', () => {
+  let businessId: string;
+  const app = createApp();
+
+  beforeAll(async () => {
+    businessId = await ensureDemoBusiness();
+  });
+
+  afterEach(async () => {
+    sendTextMock.mockReset();
+    showTypingMock.mockReset();
+    await cleanupTestCustomer(businessId);
+  });
+
+  it('rejects an invalid secret with 401', async () => {
+    const response = await request(app)
+      .post('/webhooks/evolution/wrong-secret')
+      .send(textPayload({ messageId: 'msg-unauthorized' }));
+
+    expect(response.status).toBe(401);
+    expect(response.body).toMatchObject({
+      error: { code: 'WEBHOOK_UNAUTHORIZED' },
+    });
+    expect(sendTextMock).not.toHaveBeenCalled();
+    expect(showTypingMock).not.toHaveBeenCalled();
+  });
+
+  it('ignores non-text events with 200', async () => {
+    const response = await request(app)
+      .post(`/webhooks/evolution/${WEBHOOK_SECRET}`)
+      .send({
+        event: 'CONNECTION_UPDATE',
+        instance: INSTANCE_NAME,
+        data: {
+          key: {},
+        },
+      });
+
+    expect(response.status).toBe(200);
+    expect(response.body).toEqual({ status: 'ignored' });
+    expect(sendTextMock).not.toHaveBeenCalled();
+    expect(showTypingMock).not.toHaveBeenCalled();
+  });
+
+  it('persists inbound text and replies with the menu', async () => {
+    sendTextMock.mockResolvedValue({ whatsappMessageId: 'bot-reply-1' });
+
+    const messageId = 'msg-inbound-1';
+    const response = await request(app)
+      .post(`/webhooks/evolution/${WEBHOOK_SECRET}`)
+      .send(textPayload({ messageId, text: 'hola' }));
+
+    expect(response.status).toBe(200);
+    expect(response.body).toEqual({ status: 'processed' });
+    expect(sendTextMock).toHaveBeenCalledOnce();
+    expect(sendTextMock.mock.calls[0]?.[0]?.text).toContain('1. Ver catálogo');
+    expect(showTypingMock).toHaveBeenCalledOnce();
+    const delayMs = showTypingMock.mock.calls[0]?.[0]?.delayMs;
+    expect(delayMs).toBeGreaterThanOrEqual(2000);
+    expect(delayMs).toBeLessThanOrEqual(4000);
+
+    const saved = await prisma.message.findUnique({
+      where: { whatsappMessageId: messageId },
+      select: { author: true, direction: true },
+    });
+    expect(saved).toEqual({ author: 'CUSTOMER', direction: 'INBOUND' });
+
+    const botMsg = await prisma.message.findUnique({
+      where: { whatsappMessageId: 'bot-reply-1' },
+      select: { author: true, direction: true },
+    });
+    expect(botMsg).toEqual({ author: 'BOT', direction: 'OUTBOUND' });
+  });
+
+  it('still sends the reply when the typing indicator fails', async () => {
+    showTypingMock.mockRejectedValue(new Error('presence down'));
+    sendTextMock.mockResolvedValue({ whatsappMessageId: 'bot-reply-presence-fail' });
+
+    const response = await request(app)
+      .post(`/webhooks/evolution/${WEBHOOK_SECRET}`)
+      .send(textPayload({ messageId: 'msg-presence-fail', text: 'hola' }));
+
+    expect(response.status).toBe(200);
+    expect(response.body).toEqual({ status: 'processed' });
+    expect(showTypingMock).toHaveBeenCalledOnce();
+    expect(sendTextMock).toHaveBeenCalledOnce();
+  });
+
+  it('stays silent when the bot is off', async () => {
+    await prisma.business.update({
+      where: { id: businessId },
+      data: { isBotActive: false },
+    });
+
+    try {
+      const response = await request(app)
+        .post(`/webhooks/evolution/${WEBHOOK_SECRET}`)
+        .send(textPayload({ messageId: 'msg-bot-off', text: 'hola' }));
+
+      expect(response.status).toBe(200);
+      expect(response.body).toEqual({ status: 'processed' });
+      expect(sendTextMock).not.toHaveBeenCalled();
+      expect(showTypingMock).not.toHaveBeenCalled();
+    } finally {
+      await prisma.business.update({
+        where: { id: businessId },
+        data: { isBotActive: true },
+      });
+    }
+  });
+
+  it('returns duplicate for the same whatsapp message id', async () => {
+    sendTextMock.mockResolvedValue({ whatsappMessageId: 'bot-reply-dup' });
+
+    const messageId = 'msg-duplicate-1';
+    const first = await request(app)
+      .post(`/webhooks/evolution/${WEBHOOK_SECRET}`)
+      .send(textPayload({ messageId }));
+    expect(first.body).toEqual({ status: 'processed' });
+
+    sendTextMock.mockClear();
+    showTypingMock.mockClear();
+
+    const second = await request(app)
+      .post(`/webhooks/evolution/${WEBHOOK_SECRET}`)
+      .send(textPayload({ messageId }));
+
+    expect(second.status).toBe(200);
+    expect(second.body).toEqual({ status: 'duplicate' });
+    expect(sendTextMock).not.toHaveBeenCalled();
+    expect(showTypingMock).not.toHaveBeenCalled();
+
+    const count = await prisma.message.count({
+      where: { whatsappMessageId: messageId },
+    });
+    expect(count).toBe(1);
+  });
+
+  it('stores fromMe as HUMAN and switches to HUMAN_HANDLING', async () => {
+    const messageId = 'msg-from-me-1';
+    const response = await request(app)
+      .post(`/webhooks/evolution/${WEBHOOK_SECRET}`)
+      .send(textPayload({ messageId, fromMe: true, text: 'Te atiendo yo' }));
+
+    expect(response.status).toBe(200);
+    expect(response.body).toEqual({ status: 'processed' });
+    expect(sendTextMock).not.toHaveBeenCalled();
+    expect(showTypingMock).not.toHaveBeenCalled();
+
+    const saved = await prisma.message.findUnique({
+      where: { whatsappMessageId: messageId },
+      select: { author: true, direction: true },
+    });
+    expect(saved).toEqual({ author: 'HUMAN', direction: 'OUTBOUND' });
+
+    const customer = await prisma.customer.findUnique({
+      where: {
+        businessId_phoneNumber: {
+          businessId,
+          phoneNumber: TEST_PHONE,
+        },
+      },
+      select: {
+        conversation: {
+          select: { handoffStatus: true },
+        },
+      },
+    });
+    expect(customer?.conversation?.handoffStatus).toBe('HUMAN_HANDLING');
+  });
+
+  it('stays silent while HUMAN_HANDLING is recent', async () => {
+    const customer = await prisma.customer.create({
+      data: {
+        businessId,
+        phoneNumber: TEST_PHONE,
+        name: 'Cliente Prueba',
+      },
+      select: { id: true },
+    });
+
+    await prisma.conversation.create({
+      data: {
+        businessId,
+        customerId: customer.id,
+        handoffStatus: 'HUMAN_HANDLING',
+        flowStep: 'MENU',
+        lastMessageAt: DateTime.utc().minus({ minutes: 10 }).toJSDate(),
+      },
+    });
+
+    const response = await request(app)
+      .post(`/webhooks/evolution/${WEBHOOK_SECRET}`)
+      .send(textPayload({ messageId: 'msg-human-recent', text: 'hola' }));
+
+    expect(response.status).toBe(200);
+    expect(response.body).toEqual({ status: 'processed' });
+    expect(sendTextMock).not.toHaveBeenCalled();
+    expect(showTypingMock).not.toHaveBeenCalled();
+  });
+
+  it('resumes the bot after handoff timeout', async () => {
+    sendTextMock.mockResolvedValue({ whatsappMessageId: 'bot-reply-timeout' });
+
+    const customer = await prisma.customer.create({
+      data: {
+        businessId,
+        phoneNumber: TEST_PHONE,
+        name: 'Cliente Prueba',
+      },
+      select: { id: true },
+    });
+
+    await prisma.conversation.create({
+      data: {
+        businessId,
+        customerId: customer.id,
+        handoffStatus: 'HUMAN_HANDLING',
+        flowStep: 'MENU',
+        lastMessageAt: DateTime.utc().minus({ hours: 3 }).toJSDate(),
+      },
+    });
+
+    const response = await request(app)
+      .post(`/webhooks/evolution/${WEBHOOK_SECRET}`)
+      .send(textPayload({ messageId: 'msg-human-timeout', text: 'hola' }));
+
+    expect(response.status).toBe(200);
+    expect(response.body).toEqual({ status: 'processed' });
+    expect(sendTextMock).toHaveBeenCalledOnce();
+    expect(sendTextMock.mock.calls[0]?.[0]?.text).toContain('1. Ver catálogo');
+    expect(showTypingMock).toHaveBeenCalledOnce();
+    const resumedDelay = showTypingMock.mock.calls[0]?.[0]?.delayMs;
+    expect(resumedDelay).toBeGreaterThanOrEqual(2000);
+    expect(resumedDelay).toBeLessThanOrEqual(4000);
+
+    const conversation = await prisma.conversation.findUnique({
+      where: { customerId: customer.id },
+      select: { handoffStatus: true },
+    });
+    expect(conversation?.handoffStatus).toBe('BOT_HANDLING');
+  });
+
+  it('answers the Meta verification challenge while Evolution is active', async () => {
+    const response = await request(app).get('/webhooks/meta').query({
+      'hub.mode': 'subscribe',
+      'hub.verify_token': process.env.WHATSAPP_VERIFY_TOKEN,
+      'hub.challenge': 'challenge-from-meta',
+    });
+
+    expect(response.status).toBe(200);
+    expect(response.text).toBe('challenge-from-meta');
+    expect(response.headers['content-type']).toMatch(/text\/plain/);
+  });
+
+  it('ignores a signed Meta webhook while Evolution is the provider', async () => {
+    const payload = {
+      object: 'whatsapp_business_account',
+      entry: [
+        {
+          changes: [
+            {
+              field: 'messages',
+              value: {
+                metadata: { phone_number_id: '100000000000001' },
+                messages: [
+                  {
+                    from: '5215500001111',
+                    id: 'wamid.ignored-while-evolution',
+                    type: 'text',
+                    text: { body: 'hola' },
+                  },
+                ],
+              },
+            },
+          ],
+        },
+      ],
+    };
+    const body = JSON.stringify(payload);
+    const signature = `sha256=${createHmac('sha256', 'test-meta-app-secret').update(body).digest('hex')}`;
+    const response = await request(app)
+      .post('/webhooks/meta')
+      .set('Content-Type', 'application/json')
+      .set('X-Hub-Signature-256', signature)
+      .send(body);
+
+    expect(response.status).toBe(200);
+    expect(response.body).toEqual({ status: 'ignored' });
+    expect(sendTextMock).not.toHaveBeenCalled();
+    expect(showTypingMock).not.toHaveBeenCalled();
+
+    const saved = await prisma.message.findUnique({
+      where: { whatsappMessageId: 'wamid.ignored-while-evolution' },
+      select: { id: true },
+    });
+    expect(saved).toBeNull();
+  });
+});

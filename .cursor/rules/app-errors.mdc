@@ -1,0 +1,15 @@
+---
+description: Los errores de negocio se lanzan con AppError y salen en un JSON fijo
+alwaysApply: true
+---
+
+# Errores de la API
+
+- El service lanza `AppError`. El controller no arma el JSON de error ni usa try/catch.
+- `asyncHandler` reenvía el error. `errorHandler`, registrado al final de `createApp`, responde `{ error: { code, message } }` con el status de la instancia.
+- Un `ZodError` que llegue al manejador responde 400 con código `VALIDATION_ERROR`. Un error distinto responde 500 y se loguea.
+- Códigos en mayúsculas y estables, por ejemplo `USER_NOT_FOUND`.
+
+```ts
+throw new AppError("Usuario no encontrado", 404, "USER_NOT_FOUND");
+```
