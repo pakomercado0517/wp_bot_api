@@ -285,7 +285,7 @@ describe('WhatsApp Cloud API webhook', () => {
       phone: TEST_PHONE,
       phoneNumberId: PHONE_NUMBER_ID,
     });
-    expect(metaSendText.mock.calls[0]?.[0]?.text).toContain('1. Ver catálogo');
+    expect(metaSendText.mock.calls[0]?.[0]?.text).toContain('1️⃣ Agendar cita');
     expect(evolutionSendText).not.toHaveBeenCalled();
 
     const saved = await prisma.message.findUnique({

@@ -1,6 +1,13 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { DateTime } from 'luxon';
 import { z } from 'zod';
+import {
+  HINT_BACK_HOME,
+  HINT_PICK_NUMBER,
+  bold,
+  lines,
+  optionEmoji,
+} from '../../bot/format.js';
 import { routeMessage } from '../../bot/router.js';
 import {
   listAvailableDaysForStaff,
@@ -350,22 +357,24 @@ function buildConflictReply(
   const dayLabel = day.isValid ? day.toFormat('dd/MM') : selectedDate;
 
   if (slots.length === 0) {
-    return [
-      `Ese horario ya no está disponible para *${productName}*.`,
-      `Tampoco quedan huecos el ${dayLabel}. Elige otro día desde el menú (*2*).`,
+    return lines(
+      `Ese horario ya no está disponible para ${bold(productName)}.`,
+      `Tampoco quedan huecos el ${dayLabel}. Elige otro día desde el menú (${optionEmoji(1)}).`,
       '',
-      'Escribe *0* o *menú* para volver al inicio.',
-    ].join('\n');
+      HINT_BACK_HOME,
+    );
   }
 
-  const lines = slots.map((slot, index) => `${index + 1}. ${slot.label}`);
-  return [
-    `Ese horario ya fue tomado. Elige otro para *${productName}* (${dayLabel}):`,
+  const slotLines = slots.map(
+    (slot, index) => `${optionEmoji(index + 1)} ${slot.label}`,
+  );
+  return lines(
+    `Ese horario ya fue tomado. Elige otro para ${bold(productName)} (${dayLabel}):`,
     '',
-    ...lines,
+    ...slotLines,
     '',
-    'Escribe el número. *0* o *menú* para cancelar.',
-  ].join('\n');
+    HINT_PICK_NUMBER,
+  );
 }
 
 function webhookSecretMatches(provided: string, expected: string): boolean {

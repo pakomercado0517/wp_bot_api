@@ -68,9 +68,10 @@ describe('routeMessage', () => {
   it('shows the menu on greeting', () => {
     const result = routeMessage({ ...baseInput, text: 'hola' });
     expect(result.step).toBe('MENU');
-    expect(result.reply).toContain('¡Hola! Bienvenido a Barbería Demo.');
-    expect(result.reply).toContain('1. Ver catálogo');
-    expect(result.reply).toContain('4. Hablar con una persona');
+    expect(result.reply).toContain('¡Hola! 👋 Bienvenido a *Barbería Demo*');
+    expect(result.reply).toContain('1️⃣ Agendar cita');
+    expect(result.reply).toContain('2️⃣ Ver catálogo y precios');
+    expect(result.reply).toContain('4️⃣ Hablar con una persona');
     expect(result.reply).not.toContain('No reconocí esa opción');
   });
 
@@ -79,31 +80,34 @@ describe('routeMessage', () => {
     for (const text of greetings) {
       const result = routeMessage({ ...baseInput, text });
       expect(result.step).toBe('MENU');
-      expect(result.reply).toContain('1. Ver catálogo');
+      expect(result.reply).toContain('1️⃣ Agendar cita');
       expect(result.reply).not.toContain('No reconocí esa opción');
     }
   });
 
-  it('opens the catalog with option 1', () => {
+  it('starts booking with option 1', () => {
     const result = routeMessage({ ...baseInput, text: '1' });
-    expect(result.step).toBe('CATALOG');
-    expect(result.reply).toContain('Corte clásico');
-    expect(result.reply).toContain('250.00');
-    expect(result.reply).toContain('Barba');
-  });
-
-  it('opens the catalog when option 1 has trailing punctuation', () => {
-    const result = routeMessage({ ...baseInput, text: '1)' });
-    expect(result.step).toBe('CATALOG');
-    expect(result.reply).toContain('Corte clásico');
-  });
-
-  it('starts booking with option 2', () => {
-    const result = routeMessage({ ...baseInput, text: '2' });
     expect(result.step).toBe('BOOK_SERVICE');
     expect(result.reply).toContain('elige un servicio');
     expect(result.reply).toContain('Corte clásico');
     expect(result.context).toEqual({});
+  });
+
+  it('starts booking when option 1 has trailing punctuation', () => {
+    const result = routeMessage({ ...baseInput, text: '1)' });
+    expect(result.step).toBe('BOOK_SERVICE');
+    expect(result.reply).toContain('Corte clásico');
+  });
+
+  it('opens the catalog with option 2', () => {
+    const result = routeMessage({ ...baseInput, text: '2' });
+    expect(result.step).toBe('CATALOG');
+    expect(result.reply).toContain('Nuestros servicios');
+    expect(result.reply).toContain('Corte clásico');
+    expect(result.reply).toContain('250.00');
+    expect(result.reply).toContain('↳ Con lavado');
+    expect(result.reply).toContain('Barba');
+    expect(result.reply).toContain('Responde 1️⃣ para agendar cita');
   });
 
   it('returns FAQ with hours, address, maps and payments', () => {
@@ -117,7 +121,8 @@ describe('routeMessage', () => {
 
   it('hands off to a human with option 4', () => {
     const result = routeMessage({ ...baseInput, text: '4' });
-    expect(result.reply).toContain('pasando con una persona');
+    expect(result.reply).toContain('comunicando con una persona');
+    expect(result.reply).toContain('_En un momento te atienden por este mismo chat._');
     expect(result.handoffStatus).toBe('HUMAN_HANDLING');
   });
 
@@ -128,21 +133,32 @@ describe('routeMessage', () => {
       text: '0',
     });
     expect(result.step).toBe('MENU');
-    expect(result.reply).toContain('1. Ver catálogo');
+    expect(result.reply).toContain('1️⃣ Agendar cita');
+  });
+
+  it('starts booking with option 1 from CATALOG', () => {
+    const result = routeMessage({
+      ...baseInput,
+      step: 'CATALOG',
+      text: '1',
+    });
+    expect(result.step).toBe('BOOK_SERVICE');
+    expect(result.reply).toContain('elige un servicio');
+    expect(result.context).toEqual({});
   });
 
   it('repeats the menu on invalid MENU input', () => {
     const result = routeMessage({ ...baseInput, text: 'xyz' });
     expect(result.step).toBe('MENU');
     expect(result.reply).toContain('No reconocí esa opción');
-    expect(result.reply).toContain('1. Ver catálogo');
+    expect(result.reply).toContain('1️⃣ Agendar cita');
   });
 
   it('does not treat a greeting mixed with another request as a greeting', () => {
     const result = routeMessage({ ...baseInput, text: 'hola quiero una cita' });
     expect(result.step).toBe('MENU');
     expect(result.reply).toContain('No reconocí esa opción');
-    expect(result.reply).toContain('1. Ver catálogo');
+    expect(result.reply).toContain('1️⃣ Agendar cita');
   });
 
   it('stays on the date step when the customer greets mid-booking', () => {
@@ -333,7 +349,7 @@ describe('routeMessage', () => {
     const result = routeMessage({
       ...baseInput,
       staff: [],
-      text: '2',
+      text: '1',
     });
 
     expect(result.step).toBe('MENU');

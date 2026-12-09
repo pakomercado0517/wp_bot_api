@@ -157,7 +157,7 @@ describe('POST /webhooks/evolution/:secret', () => {
     expect(response.status).toBe(200);
     expect(response.body).toEqual({ status: 'processed' });
     expect(sendTextMock).toHaveBeenCalledOnce();
-    expect(sendTextMock.mock.calls[0]?.[0]?.text).toContain('1. Ver catálogo');
+    expect(sendTextMock.mock.calls[0]?.[0]?.text).toContain('1️⃣ Agendar cita');
     expect(showTypingMock).toHaveBeenCalledOnce();
     const delayMs = showTypingMock.mock.calls[0]?.[0]?.delayMs;
     expect(delayMs).toBeGreaterThanOrEqual(2000);
@@ -332,7 +332,7 @@ describe('POST /webhooks/evolution/:secret', () => {
     expect(response.status).toBe(200);
     expect(response.body).toEqual({ status: 'processed' });
     expect(sendTextMock).toHaveBeenCalledOnce();
-    expect(sendTextMock.mock.calls[0]?.[0]?.text).toContain('1. Ver catálogo');
+    expect(sendTextMock.mock.calls[0]?.[0]?.text).toContain('1️⃣ Agendar cita');
     expect(showTypingMock).toHaveBeenCalledOnce();
     const resumedDelay = showTypingMock.mock.calls[0]?.[0]?.delayMs;
     expect(resumedDelay).toBeGreaterThanOrEqual(2000);
