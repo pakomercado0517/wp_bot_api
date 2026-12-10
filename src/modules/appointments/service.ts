@@ -1,4 +1,5 @@
 import { DateTime } from 'luxon';
+import { Prisma } from '../../generated/prisma/client.js';
 import { prisma } from '../../lib/prisma.js';
 import { logger } from '../../lib/logger.js';
 import { AppError } from '../../middleware/error-handler.js';
@@ -9,6 +10,7 @@ import type {
   AppointmentDayItem,
   AppointmentDayQuery,
   AppointmentDayResponse,
+  CustomerAppointmentMutationResult,
 } from '../../types/appointments.js';
 
 const MAX_BOOK_DAYS = 92;
@@ -231,4 +233,156 @@ export async function cancelAppointmentService(
 
   logger.info({ businessId, appointmentId }, 'Cita cancelada desde el panel');
   return toBookItem(updated);
+}
+
+function rangesOverlap(
+  start: Date,
+  end: Date,
+  appointments: Array<{ startsAt: Date; endsAt: Date }>,
+): boolean {
+  const startMs = start.getTime();
+  const endMs = end.getTime();
+  return appointments.some((appointment) => {
+    return startMs < appointment.endsAt.getTime() && endMs > appointment.startsAt.getTime();
+  });
+}
+
+const activeStatuses = ['PENDING', 'CONFIRMED'] as Array<'PENDING' | 'CONFIRMED'>;
+
+export async function cancelCustomerAppointment(input: {
+  businessId: string;
+  customerId: string;
+  appointmentId: string;
+  now: Date;
+}): Promise<CustomerAppointmentMutationResult> {
+  const updated = await prisma.appointment.updateMany({
+    where: {
+      id: input.appointmentId,
+      businessId: input.businessId,
+      customerId: input.customerId,
+      status: { in: ['PENDING', 'CONFIRMED'] },
+      startsAt: { gt: input.now },
+    },
+    data: { status: 'CANCELLED' },
+  });
+
+  if (updated.count === 0) {
+    return { ok: false, reason: 'NOT_ACTIVE' };
+  }
+
+  logger.info(
+    { businessId: input.businessId, appointmentId: input.appointmentId },
+    'Cita cancelada por el cliente',
+  );
+  return { ok: true };
+}
+
+export async function rescheduleCustomerAppointment(input: {
+  businessId: string;
+  customerId: string;
+  appointmentId: string;
+  startsAt: Date;
+  endsAt: Date;
+  staffId?: string;
+  assignAnyStaff: boolean;
+  now: Date;
+}): Promise<CustomerAppointmentMutationResult> {
+  try {
+    return await prisma.$transaction(async (tx) => {
+      const existing = await tx.appointment.findFirst({
+        where: {
+          id: input.appointmentId,
+          businessId: input.businessId,
+          customerId: input.customerId,
+          status: { in: ['PENDING', 'CONFIRMED'] },
+          startsAt: { gt: input.now },
+        },
+        select: { id: true, staffId: true, startsAt: true },
+      });
+
+      if (!existing) {
+        return { ok: false, reason: 'NOT_ACTIVE' };
+      }
+
+      const assignAny = input.assignAnyStaff;
+      if (!assignAny && input.staffId === undefined) {
+        return { ok: false, reason: 'SLOT_TAKEN' };
+      }
+
+      if (
+        !assignAny &&
+        input.staffId === existing.staffId &&
+        input.startsAt.getTime() === existing.startsAt.getTime()
+      ) {
+        return { ok: true };
+      }
+
+      const candidates = await tx.staff.findMany({
+        where: {
+          businessId: input.businessId,
+          isActive: true,
+          ...(assignAny ? {} : { id: input.staffId }),
+        },
+        orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }],
+        select: { id: true },
+      });
+
+      const busy =
+        candidates.length === 0
+          ? []
+          : await tx.appointment.findMany({
+              where: {
+                businessId: input.businessId,
+                id: { not: existing.id },
+                staffId: { in: candidates.map((person) => person.id) },
+                status: { in: ['PENDING', 'CONFIRMED'] },
+                startsAt: { lt: input.endsAt },
+                endsAt: { gt: input.startsAt },
+              },
+              select: { staffId: true, startsAt: true, endsAt: true },
+            });
+
+      const chosen = candidates.find((person) => {
+        const own = busy.filter((appointment) => appointment.staffId === person.id);
+        return !rangesOverlap(input.startsAt, input.endsAt, own);
+      });
+
+      if (!chosen) {
+        return { ok: false, reason: 'SLOT_TAKEN' };
+      }
+
+      const updated = await tx.appointment.updateMany({
+        where: {
+          id: existing.id,
+          businessId: input.businessId,
+          customerId: input.customerId,
+          status: { in: activeStatuses },
+        },
+        data: {
+          startsAt: input.startsAt,
+          endsAt: input.endsAt,
+          staffId: chosen.id,
+        },
+      });
+
+      if (updated.count === 0) {
+        return { ok: false, reason: 'NOT_ACTIVE' };
+      }
+
+      logger.info(
+        { businessId: input.businessId, appointmentId: existing.id },
+        'Cita reagendada por el cliente',
+      );
+      return { ok: true };
+    });
+  } catch (err) {
+    if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
+      logger.warn(
+        { businessId: input.businessId, appointmentId: input.appointmentId },
+        'Conflicto de horario al reagendar',
+      );
+      return { ok: false, reason: 'SLOT_TAKEN' };
+    }
+    throw err;
+  }
 }

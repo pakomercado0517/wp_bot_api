@@ -84,6 +84,12 @@ export const HINT_PICK_DAY = `Escribe el número del día. ${optionEmoji(0)} o $
 
 export const HINT_CANCEL_ONLY = `${optionEmoji(0)} o ${bold('menú')} para cancelar.`;
 
+export const HINT_BACK_STEP = `Escribe ${optionEmoji(0)} o ${bold('menú')} para volver.`;
+
+export const HINT_PICK_NUMBER_BACK = `Escribe el número. ${optionEmoji(0)} o ${bold('menú')} para volver.`;
+
+export const HINT_PICK_DAY_BACK = `Escribe el número del día. ${optionEmoji(0)} o ${bold('menú')} para volver.`;
+
 export function lines(...parts: Array<string | false | null | undefined>): string {
   return parts.filter((part): part is string => typeof part === 'string').join('\n');
 }

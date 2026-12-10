@@ -22,6 +22,12 @@ enum FlowStep {
   BOOK_DATE
   BOOK_SLOT
   BOOK_CONFIRM
+  MY_APPOINTMENTS
+  APPOINTMENT_ACTION
+  CANCEL_CONFIRM
+  RESCHEDULE_DATE
+  RESCHEDULE_SLOT
+  RESCHEDULE_CONFIRM
 }
 
 enum MessageAuthor {
@@ -230,6 +236,7 @@ model Appointment {
   startsAt         DateTime          @map("starts_at") @db.Timestamptz
   endsAt           DateTime          @map("ends_at") @db.Timestamptz
   status           AppointmentStatus @default(PENDING)
+  assignAnyStaff   Boolean           @default(false) @map("assign_any_staff")
   createdAt        DateTime          @default(now()) @map("created_at") @db.Timestamptz
   updatedAt        DateTime          @updatedAt @map("updated_at") @db.Timestamptz
 

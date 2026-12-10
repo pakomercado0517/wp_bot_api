@@ -14,7 +14,7 @@ import { businessRouter } from './modules/business/index.js';
 import { catalogRouter } from './modules/catalog/index.js';
 import { conversationsRouter } from './modules/conversations/index.js';
 import { healthRouter } from './modules/health/index.js';
-import { operatorRouter } from './modules/whatsapp/index.js';
+import { businessWhatsappRouter, operatorRouter } from './modules/whatsapp/index.js';
 import { staffRouter } from './modules/staff/index.js';
 import { usersRouter } from './modules/users/index.js';
 import { webhookRouter } from './modules/webhook/index.js';
@@ -65,7 +65,13 @@ const panelRateLimit = rateLimit({
   limit: 100,
   standardHeaders: true,
   legacyHeaders: false,
-  skip: (req) => req.originalUrl.startsWith('/api/operator'),
+  skip: (req) => {
+    const path = req.originalUrl.split('?')[0] ?? '';
+    return (
+      path.startsWith('/api/operator') ||
+      path === '/api/business/whatsapp/connection'
+    );
+  },
   message: {
     error: {
       code: 'RATE_LIMITED',
@@ -112,6 +118,7 @@ export function createApp(): Express {
   app.use('/webhooks', webhookRouter);
   app.use('/api', panelRateLimit);
   app.use('/api/operator', operatorRouter);
+  app.use('/api/business/whatsapp', businessWhatsappRouter);
   app.use('/api/auth', authRouter);
   app.use('/api/users', usersRouter);
   app.use('/api/conversations', conversationsRouter);

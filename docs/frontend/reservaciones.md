@@ -1,6 +1,6 @@
 # Reservaciones en el panel
 
-Guía para implementar en la UI el libro de citas, la cita visible en el chat y la cancelación. El cliente sigue agendando por WhatsApp. El panel no crea ni reprograma citas, y cancelar no envía un mensaje.
+Guía para implementar en la UI el libro de citas, la cita visible en el chat y la cancelación. El cliente agenda, cancela y cambia la hora por WhatsApp; el libro refleja el resultado. El panel no crea ni reprograma citas, y cancelar desde el panel no envía un mensaje.
 
 Contrato HTTP: [api-panel.md](./api-panel.md) (secciones 7.3, 7.7, 7.8 y 7.9) y [personal.md](./personal.md).
 

@@ -10,22 +10,60 @@ import {
   setEvolutionWebhook,
 } from '../../lib/whatsapp/evolution-instance.js';
 import { AppError } from '../../middleware/error-handler.js';
-import type {
-  WhatsappConnectionBody,
-  WhatsappConnectionResponse,
-} from '../../types/whatsapp.js';
+import type { WhatsappConnectionResponse } from '../../types/whatsapp.js';
 
-export async function connectWhatsappService(
-  input: WhatsappConnectionBody,
-): Promise<WhatsappConnectionResponse> {
+async function findBusinessInstance(businessId: string): Promise<{
+  id: string;
+  evolutionInstanceName: string;
+}> {
   const business = await prisma.business.findUnique({
-    where: { id: input.businessId },
+    where: { id: businessId },
     select: { id: true, evolutionInstanceName: true },
   });
 
   if (!business) {
     throw new AppError('Negocio no encontrado', 404, 'BUSINESS_NOT_FOUND');
   }
+
+  return business;
+}
+
+export async function getWhatsappStatusService(
+  businessId: string,
+): Promise<WhatsappConnectionResponse> {
+  const business = await findBusinessInstance(businessId);
+  const instanceName = business.evolutionInstanceName;
+  const exists = await evolutionInstanceExists(instanceName);
+
+  if (!exists) {
+    logger.info(
+      { businessId: business.id, instanceName, state: 'close' },
+      'WhatsApp sin instancia',
+    );
+    return {
+      evolutionInstanceName: instanceName,
+      state: 'close',
+      qr: null,
+    };
+  }
+
+  const state = await getEvolutionConnectionState(instanceName);
+  logger.info(
+    { businessId: business.id, instanceName, state },
+    'Estado de WhatsApp consultado',
+  );
+
+  return {
+    evolutionInstanceName: instanceName,
+    state,
+    qr: null,
+  };
+}
+
+export async function connectWhatsappService(
+  businessId: string,
+): Promise<WhatsappConnectionResponse> {
+  const business = await findBusinessInstance(businessId);
 
   const webhookUrl = evolutionWebhookUrl(env.API_PUBLIC_URL, env.WEBHOOK_SECRET);
   const instanceName = business.evolutionInstanceName;

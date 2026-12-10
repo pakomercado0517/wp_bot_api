@@ -1,10 +1,12 @@
 import { DateTime } from 'luxon';
 import type {
+  AppointmentChangeIntent,
   AppointmentIntent,
   BookingSlotOption,
   BotBusinessInfo,
   BotProductInfo,
   BotStaffInfo,
+  CustomerAppointmentOption,
   FlowContext,
   FlowStep,
   RouteInput,
@@ -13,10 +15,13 @@ import type {
 import {
   HINT_BACK_HERE,
   HINT_BACK_HOME,
+  HINT_BACK_STEP,
   HINT_CANCEL_ONLY,
   HINT_CATALOG_CTA,
   HINT_PICK_DAY,
+  HINT_PICK_DAY_BACK,
   HINT_PICK_NUMBER,
+  HINT_PICK_NUMBER_BACK,
   HINT_PICK_SERVICE,
   bold,
   escapeWa,
@@ -138,6 +143,7 @@ function buildMenuText(business: BotBusinessInfo): string {
     `${optionEmoji(2)} Ver catálogo y precios 📋`,
     `${optionEmoji(3)} Horario y ubicación 📍`,
     `${optionEmoji(4)} Hablar con una persona 💬`,
+    `${optionEmoji(5)} Mis citas`,
     '',
     HINT_BACK_HERE,
   );
@@ -257,6 +263,7 @@ function buildDatePrompt(
   days: string[],
   timezone: string,
   productName: string,
+  hint: string = HINT_PICK_DAY,
 ): string {
   if (days.length === 0) {
     return lines(
@@ -275,7 +282,7 @@ function buildDatePrompt(
     '',
     ...dayLines,
     '',
-    HINT_PICK_DAY,
+    hint,
   );
 }
 
@@ -284,6 +291,7 @@ function buildSlotPrompt(
   productName: string,
   date: string,
   timezone: string,
+  hint: string = HINT_PICK_NUMBER,
 ): string {
   if (slots.length === 0) {
     return lines(
@@ -303,7 +311,7 @@ function buildSlotPrompt(
     '',
     ...slotLines,
     '',
-    HINT_PICK_NUMBER,
+    hint,
   );
 }
 
@@ -312,6 +320,8 @@ function buildConfirmPrompt(
   startsAtUtc: string,
   timezone: string,
   withWhom: string,
+  heading = 'Confirmar cita',
+  hint: string = HINT_CANCEL_ONLY,
 ): string {
   const local = DateTime.fromISO(startsAtUtc, { zone: 'utc' }).setZone(timezone);
   const when = local.isValid
@@ -319,7 +329,7 @@ function buildConfirmPrompt(
     : startsAtUtc;
 
   return lines(
-    title('Confirmar cita'),
+    title(heading),
     '',
     `Servicio: ${bold(productName)}`,
     `Con: ${bold(withWhom)}`,
@@ -328,7 +338,7 @@ function buildConfirmPrompt(
     `${optionEmoji(1)} Sí, confirmar`,
     `${optionEmoji(2)} No, elegir otra hora`,
     '',
-    HINT_CANCEL_ONLY,
+    hint,
   );
 }
 
@@ -417,6 +427,15 @@ function handleMenu(input: RouteInput, normalized: string): RouteResult {
     normalized === 'faq'
   ) {
     return stay('MENU', input.context, buildFaqText(input.business));
+  }
+
+  if (
+    normalized === '5' ||
+    normalized === 'citas' ||
+    normalized === 'cancelar' ||
+    normalized === 'reagendar'
+  ) {
+    return startMyAppointments(input);
   }
 
   if (
@@ -814,6 +833,512 @@ function handleBookConfirm(input: RouteInput, normalized: string): RouteResult {
   };
 }
 
+function upcomingOf(input: RouteInput): CustomerAppointmentOption[] {
+  return input.upcomingAppointments ?? [];
+}
+
+function appointmentWhen(startsAtUtc: string, timezone: string): string {
+  const local = DateTime.fromISO(startsAtUtc, { zone: 'utc' }).setZone(timezone);
+  if (!local.isValid) {
+    return startsAtUtc;
+  }
+  const date = local.toISODate();
+  const day = date !== null ? formatDayLabel(date, timezone) : startsAtUtc;
+  return `${day} a las ${local.toFormat('HH:mm')}`;
+}
+
+function withWhomForAppointment(appointment: CustomerAppointmentOption): string {
+  if (appointment.assignAnyStaff) {
+    return 'quien esté libre';
+  }
+  return appointment.staffName;
+}
+
+function contextForAppointment(
+  appointment: CustomerAppointmentOption,
+  offeredIds: string[],
+): FlowContext {
+  const next: FlowContext = {
+    appointmentId: appointment.id,
+    offeredAppointmentIds: offeredIds,
+    productServiceId: appointment.productServiceId,
+    productName: appointment.productName,
+    durationMinutes: appointment.durationMinutes,
+  };
+  if (appointment.assignAnyStaff) {
+    next.assignAnyStaff = true;
+  } else {
+    next.staffId = appointment.staffId;
+    next.staffName = appointment.staffName;
+  }
+  return next;
+}
+
+function findUpcoming(
+  input: RouteInput,
+  appointmentId: string | undefined,
+): CustomerAppointmentOption | undefined {
+  if (appointmentId === undefined) {
+    return undefined;
+  }
+  return upcomingOf(input).find((item) => item.id === appointmentId);
+}
+
+function listedAppointments(input: RouteInput): CustomerAppointmentOption[] {
+  const upcoming = upcomingOf(input);
+  const offered = input.context.offeredAppointmentIds;
+  if (offered === undefined) {
+    return upcoming;
+  }
+  return offered
+    .map((id) => upcoming.find((item) => item.id === id))
+    .filter((item): item is CustomerAppointmentOption => item !== undefined);
+}
+
+function buildAppointmentList(
+  items: CustomerAppointmentOption[],
+  timezone: string,
+): string {
+  const blocks = items.flatMap((item, index) => [
+    `${optionEmoji(index + 1)} ${bold(item.productName)} con ${bold(withWhomForAppointment(item))}`,
+    appointmentWhen(item.startsAt, timezone),
+    '',
+  ]);
+
+  return lines(title('Tus citas'), '', ...blocks, HINT_BACK_STEP);
+}
+
+function buildActionPrompt(
+  input: RouteInput,
+  appointment: CustomerAppointmentOption,
+): string {
+  return lines(
+    title('Tu cita'),
+    '',
+    `Servicio: ${bold(appointment.productName)}`,
+    `Con: ${bold(withWhomForAppointment(appointment))}`,
+    `Cuándo: ${appointmentWhen(appointment.startsAt, input.business.timezone)}`,
+    '',
+    `${optionEmoji(1)} Cancelar cita`,
+    `${optionEmoji(2)} Cambiar hora`,
+    '',
+    HINT_BACK_STEP,
+  );
+}
+
+function buildCancelConfirm(
+  input: RouteInput,
+  appointment: CustomerAppointmentOption,
+): string {
+  return lines(
+    `¿Cancelar tu cita de ${bold(appointment.productName)} con ${bold(withWhomForAppointment(appointment))}, ${appointmentWhen(appointment.startsAt, input.business.timezone)}?`,
+    'El horario queda libre.',
+    '',
+    `${optionEmoji(1)} Sí, cancelar`,
+    `${optionEmoji(2)} No, dejarla`,
+    '',
+    HINT_BACK_STEP,
+  );
+}
+
+function appointmentNotActive(input: RouteInput): RouteResult {
+  return stay(
+    'MENU',
+    clearBookingContext(input.context),
+    lines('Esa cita ya no está vigente.', '', buildMenuText(input.business)),
+  );
+}
+
+function noUpcoming(input: RouteInput): RouteResult {
+  return stay(
+    'MENU',
+    clearBookingContext(input.context),
+    lines('No tienes citas próximas.', '', buildMenuText(input.business)),
+  );
+}
+
+function startMyAppointments(input: RouteInput): RouteResult {
+  const items = upcomingOf(input);
+  if (items.length === 0) {
+    return noUpcoming(input);
+  }
+  if (items.length === 1) {
+    const appointment = items[0]!;
+    return stay(
+      'APPOINTMENT_ACTION',
+      contextForAppointment(appointment, [appointment.id]),
+      buildActionPrompt(input, appointment),
+    );
+  }
+  return stay(
+    'MY_APPOINTMENTS',
+    { offeredAppointmentIds: items.map((item) => item.id) },
+    buildAppointmentList(items, input.business.timezone),
+  );
+}
+
+function beginReschedule(
+  input: RouteInput,
+  appointment: CustomerAppointmentOption,
+): RouteResult {
+  const offeredIds = input.context.offeredAppointmentIds ?? [appointment.id];
+  const context = contextForAppointment(appointment, offeredIds);
+
+  if (!appointment.assignAnyStaff && !appointment.staffIsActive) {
+    return stay(
+      'APPOINTMENT_ACTION',
+      context,
+      lines(
+        `${bold(appointment.staffName)} ya no está disponible para cambiar el horario.`,
+        'Puedes cancelar la cita o volver al menú.',
+        '',
+        buildActionPrompt(input, appointment),
+      ),
+    );
+  }
+
+  const days = input.booking?.availableDays ?? [];
+  context.offeredDays = days;
+  if (days.length === 0) {
+    return stay(
+      'APPOINTMENT_ACTION',
+      context,
+      lines(
+        `No hay horarios libres para ${bold(appointment.productName)} en los próximos 7 días.`,
+        'Puedes cancelar la cita o volver al menú.',
+        '',
+        buildActionPrompt(input, appointment),
+      ),
+    );
+  }
+
+  return stay(
+    'RESCHEDULE_DATE',
+    context,
+    buildDatePrompt(
+      days,
+      input.business.timezone,
+      appointment.productName,
+      HINT_PICK_DAY_BACK,
+    ),
+  );
+}
+
+function handleMyAppointments(input: RouteInput, normalized: string): RouteResult {
+  const items = listedAppointments(input);
+  if (items.length === 0) {
+    return noUpcoming(input);
+  }
+
+  const index = parseChoiceIndex(normalized, items.length);
+  if (index === null) {
+    return stay(
+      'MY_APPOINTMENTS',
+      { offeredAppointmentIds: items.map((item) => item.id) },
+      lines(
+        'No reconocí esa opción.',
+        '',
+        buildAppointmentList(items, input.business.timezone),
+      ),
+    );
+  }
+
+  const appointment = items[index]!;
+  return stay(
+    'APPOINTMENT_ACTION',
+    contextForAppointment(
+      appointment,
+      items.map((item) => item.id),
+    ),
+    buildActionPrompt(input, appointment),
+  );
+}
+
+function handleAppointmentAction(input: RouteInput, normalized: string): RouteResult {
+  const appointment = findUpcoming(input, input.context.appointmentId);
+  if (appointment === undefined) {
+    return appointmentNotActive(input);
+  }
+
+  if (normalized === '1' || normalized === 'cancelar') {
+    return stay('CANCEL_CONFIRM', input.context, buildCancelConfirm(input, appointment));
+  }
+
+  if (
+    normalized === '2' ||
+    normalized === 'cambiar' ||
+    normalized === 'reagendar' ||
+    normalized === 'hora'
+  ) {
+    return beginReschedule(input, appointment);
+  }
+
+  return stay(
+    'APPOINTMENT_ACTION',
+    input.context,
+    lines('No reconocí esa opción.', '', buildActionPrompt(input, appointment)),
+  );
+}
+
+function handleCancelConfirm(input: RouteInput, normalized: string): RouteResult {
+  const appointment = findUpcoming(input, input.context.appointmentId);
+  if (appointment === undefined) {
+    return appointmentNotActive(input);
+  }
+
+  if (isNegative(normalized)) {
+    return stay(
+      'APPOINTMENT_ACTION',
+      input.context,
+      buildActionPrompt(input, appointment),
+    );
+  }
+
+  if (!isAffirmative(normalized)) {
+    return stay(
+      'CANCEL_CONFIRM',
+      input.context,
+      lines('No reconocí esa opción.', '', buildCancelConfirm(input, appointment)),
+    );
+  }
+
+  const when = appointmentWhen(appointment.startsAt, input.business.timezone);
+  return {
+    reply: lines(
+      `Listo, cancelé tu cita de ${bold(appointment.productName)} del ${when}. El horario quedó libre.`,
+      '',
+      buildMenuText(input.business),
+    ),
+    step: 'MENU',
+    context: clearBookingContext(input.context),
+    appointmentChange: { type: 'cancel', appointmentId: appointment.id },
+  };
+}
+
+function handleRescheduleDate(input: RouteInput, normalized: string): RouteResult {
+  const appointment = findUpcoming(input, input.context.appointmentId);
+  if (appointment === undefined) {
+    return appointmentNotActive(input);
+  }
+
+  const productName = appointment.productName;
+  const days = availableDays(input);
+  if (days.length === 0) {
+    return beginReschedule(input, appointment);
+  }
+
+  const index = parseChoiceIndex(normalized, days.length);
+  if (index === null) {
+    return stay(
+      'RESCHEDULE_DATE',
+      { ...input.context, offeredDays: days },
+      lines(
+        'No reconocí esa opción.',
+        '',
+        buildDatePrompt(days, input.business.timezone, productName, HINT_PICK_DAY_BACK),
+      ),
+    );
+  }
+
+  const selectedDate = days[index]!;
+  const slots = availableSlots(input);
+  const nextContext: FlowContext = {
+    ...input.context,
+    selectedDate,
+    offeredDays: days,
+    offeredSlots: slots.map((slot) => slot.startsAtUtc),
+  };
+
+  if (slots.length === 0) {
+    return stay(
+      'RESCHEDULE_DATE',
+      nextContext,
+      lines(
+        `No hay horarios libres el ${formatDayLabel(selectedDate, input.business.timezone)}.`,
+        '',
+        buildDatePrompt(days, input.business.timezone, productName, HINT_PICK_DAY_BACK),
+      ),
+    );
+  }
+
+  return stay(
+    'RESCHEDULE_SLOT',
+    nextContext,
+    buildSlotPrompt(
+      slots,
+      productName,
+      selectedDate,
+      input.business.timezone,
+      HINT_PICK_NUMBER_BACK,
+    ),
+  );
+}
+
+function handleRescheduleSlot(input: RouteInput, normalized: string): RouteResult {
+  const appointment = findUpcoming(input, input.context.appointmentId);
+  if (appointment === undefined) {
+    return appointmentNotActive(input);
+  }
+
+  const productName = appointment.productName;
+  const selectedDate = input.context.selectedDate;
+  const slots = availableSlots(input);
+  const days = availableDays(input);
+
+  if (selectedDate === undefined) {
+    return beginReschedule(input, appointment);
+  }
+
+  if (slots.length === 0) {
+    return stay(
+      'RESCHEDULE_DATE',
+      { ...input.context, offeredDays: days },
+      lines(
+        `No hay horarios libres el ${formatDayLabel(selectedDate, input.business.timezone)}.`,
+        '',
+        buildDatePrompt(days, input.business.timezone, productName, HINT_PICK_DAY_BACK),
+      ),
+    );
+  }
+
+  const index = parseChoiceIndex(normalized, slots.length);
+  if (index === null) {
+    return stay(
+      'RESCHEDULE_SLOT',
+      {
+        ...input.context,
+        offeredSlots: slots.map((slot) => slot.startsAtUtc),
+      },
+      lines(
+        'No reconocí esa opción.',
+        '',
+        buildSlotPrompt(
+          slots,
+          productName,
+          selectedDate,
+          input.business.timezone,
+          HINT_PICK_NUMBER_BACK,
+        ),
+      ),
+    );
+  }
+
+  const slot = slots[index]!;
+  return stay(
+    'RESCHEDULE_CONFIRM',
+    {
+      ...input.context,
+      selectedSlotStartsAt: slot.startsAtUtc,
+      offeredSlots: slots.map((item) => item.startsAtUtc),
+    },
+    buildConfirmPrompt(
+      productName,
+      slot.startsAtUtc,
+      input.business.timezone,
+      withWhomForAppointment(appointment),
+      'Confirmar cambio',
+      HINT_BACK_STEP,
+    ),
+  );
+}
+
+function handleRescheduleConfirm(input: RouteInput, normalized: string): RouteResult {
+  const appointment = findUpcoming(input, input.context.appointmentId);
+  if (appointment === undefined) {
+    return appointmentNotActive(input);
+  }
+
+  const productName = appointment.productName;
+  const startsAt = input.context.selectedSlotStartsAt;
+  const durationMinutes = input.context.durationMinutes ?? appointment.durationMinutes;
+  const selectedDate = input.context.selectedDate;
+
+  if (startsAt === undefined || selectedDate === undefined) {
+    return beginReschedule(input, appointment);
+  }
+
+  if (isNegative(normalized)) {
+    const slots = availableSlots(input);
+    return stay(
+      'RESCHEDULE_SLOT',
+      input.context,
+      buildSlotPrompt(
+        slots,
+        productName,
+        selectedDate,
+        input.business.timezone,
+        HINT_PICK_NUMBER_BACK,
+      ),
+    );
+  }
+
+  if (!isAffirmative(normalized)) {
+    return stay(
+      'RESCHEDULE_CONFIRM',
+      input.context,
+      lines(
+        'No reconocí esa opción.',
+        '',
+        buildConfirmPrompt(
+          productName,
+          startsAt,
+          input.business.timezone,
+          withWhomForAppointment(appointment),
+          'Confirmar cambio',
+          HINT_BACK_STEP,
+        ),
+      ),
+    );
+  }
+
+  const when = appointmentWhen(startsAt, input.business.timezone);
+  if (startsAt === appointment.startsAt) {
+    const same = appointment.assignAnyStaff
+      ? `Tu cita de ${bold(productName)} sigue para ${when}.`
+      : `Tu cita de ${bold(productName)} con ${bold(appointment.staffName)} sigue para ${when}.`;
+    return {
+      reply: lines(same, '', buildMenuText(input.business)),
+      step: 'MENU',
+      context: clearBookingContext(input.context),
+    };
+  }
+
+  const endsAt = DateTime.fromISO(startsAt, { zone: 'utc' })
+    .plus({ minutes: durationMinutes })
+    .toUTC()
+    .toISO();
+  if (endsAt === null) {
+    return beginReschedule(input, appointment);
+  }
+
+  const appointmentChange: AppointmentChangeIntent = appointment.assignAnyStaff
+    ? {
+        type: 'reschedule',
+        appointmentId: appointment.id,
+        startsAt,
+        endsAt,
+        assignAnyStaff: true,
+      }
+    : {
+        type: 'reschedule',
+        appointmentId: appointment.id,
+        startsAt,
+        endsAt,
+        staffId: appointment.staffId,
+      };
+
+  const moved = appointment.assignAnyStaff
+    ? `¡Listo! Tu cita de ${bold(productName)} quedó para ${when}.`
+    : `¡Listo! Tu cita de ${bold(productName)} con ${bold(appointment.staffName)} quedó para ${when}.`;
+
+  return {
+    reply: lines(moved, '', buildMenuText(input.business)),
+    step: 'MENU',
+    context: clearBookingContext(input.context),
+    appointmentChange,
+  };
+}
+
 export function routeMessage(input: RouteInput): RouteResult {
   if (
     !input.botActive ||
@@ -849,6 +1374,18 @@ export function routeMessage(input: RouteInput): RouteResult {
       return handleBookSlot({ ...input, context }, normalized);
     case 'BOOK_CONFIRM':
       return handleBookConfirm({ ...input, context }, normalized);
+    case 'MY_APPOINTMENTS':
+      return handleMyAppointments({ ...input, context }, normalized);
+    case 'APPOINTMENT_ACTION':
+      return handleAppointmentAction({ ...input, context }, normalized);
+    case 'CANCEL_CONFIRM':
+      return handleCancelConfirm({ ...input, context }, normalized);
+    case 'RESCHEDULE_DATE':
+      return handleRescheduleDate({ ...input, context }, normalized);
+    case 'RESCHEDULE_SLOT':
+      return handleRescheduleSlot({ ...input, context }, normalized);
+    case 'RESCHEDULE_CONFIRM':
+      return handleRescheduleConfirm({ ...input, context }, normalized);
     default: {
       const _exhaustive: never = input.step;
       return _exhaustive;
