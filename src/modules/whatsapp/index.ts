@@ -1,1 +1,1 @@
-export { operatorRouter } from './routes.js';
+export { businessWhatsappRouter, operatorRouter } from './routes.js';

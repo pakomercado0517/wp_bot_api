@@ -5,7 +5,13 @@ export type FlowStep =
   | 'BOOK_STAFF'
   | 'BOOK_DATE'
   | 'BOOK_SLOT'
-  | 'BOOK_CONFIRM';
+  | 'BOOK_CONFIRM'
+  | 'MY_APPOINTMENTS'
+  | 'APPOINTMENT_ACTION'
+  | 'CANCEL_CONFIRM'
+  | 'RESCHEDULE_DATE'
+  | 'RESCHEDULE_SLOT'
+  | 'RESCHEDULE_CONFIRM';
 
 export type HandoffStatus = 'BOT_HANDLING' | 'HUMAN_HANDLING' | 'RESOLVED';
 
@@ -20,7 +26,33 @@ export type FlowContext = {
   selectedSlotStartsAt?: string;
   offeredDays?: string[];
   offeredSlots?: string[];
+  appointmentId?: string;
+  offeredAppointmentIds?: string[];
 };
+
+export type CustomerAppointmentOption = {
+  id: string;
+  productServiceId: string;
+  productName: string;
+  durationMinutes: number;
+  staffId: string;
+  staffName: string;
+  staffIsActive: boolean;
+  assignAnyStaff: boolean;
+  startsAt: string;
+  endsAt: string;
+};
+
+export type AppointmentChangeIntent =
+  | { type: 'cancel'; appointmentId: string }
+  | {
+      type: 'reschedule';
+      appointmentId: string;
+      startsAt: string;
+      endsAt: string;
+      staffId?: string;
+      assignAnyStaff?: boolean;
+    };
 
 export type BotBusinessInfo = {
   name: string;
@@ -74,6 +106,7 @@ export type RouteInput = {
   products: BotProductInfo[];
   staff: BotStaffInfo[];
   booking?: BookingOptions;
+  upcomingAppointments?: CustomerAppointmentOption[];
 };
 
 export type RouteResult = {
@@ -82,4 +115,5 @@ export type RouteResult = {
   context: FlowContext;
   handoffStatus?: HandoffStatus;
   appointment?: AppointmentIntent;
+  appointmentChange?: AppointmentChangeIntent;
 };

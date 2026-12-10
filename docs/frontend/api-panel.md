@@ -198,7 +198,13 @@ type FlowStep =
   | "BOOK_SERVICE"
   | "BOOK_DATE"
   | "BOOK_SLOT"
-  | "BOOK_CONFIRM";
+  | "BOOK_CONFIRM"
+  | "MY_APPOINTMENTS"
+  | "APPOINTMENT_ACTION"
+  | "CANCEL_CONFIRM"
+  | "RESCHEDULE_DATE"
+  | "RESCHEDULE_SLOT"
+  | "RESCHEDULE_CONFIRM";
 
 type MessageAuthor = "CUSTOMER" | "BOT" | "HUMAN";
 type MessageDirection = "INBOUND" | "OUTBOUND";

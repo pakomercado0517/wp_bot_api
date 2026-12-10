@@ -60,3 +60,7 @@ export type AppointmentBookResponse = {
   to: string;
   appointments: AppointmentBookItem[];
 };
+
+export type CustomerAppointmentMutationResult =
+  | { ok: true }
+  | { ok: false; reason: 'NOT_ACTIVE' | 'SLOT_TAKEN' };

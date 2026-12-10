@@ -385,3 +385,229 @@ describe('routeMessage', () => {
     expect(result.reply).toContain('quien esté libre');
   });
 });
+
+const corteAppointment = {
+  id: 'appt-corte',
+  productServiceId: 'svc-corte',
+  productName: 'Corte clásico',
+  durationMinutes: 30,
+  staffId: 'staff-demo',
+  staffName: 'Dueño Demo',
+  staffIsActive: true,
+  assignAnyStaff: false,
+  startsAt: '2025-03-10T16:00:00.000Z',
+  endsAt: '2025-03-10T16:30:00.000Z',
+};
+
+const barbaAppointment = {
+  id: 'appt-barba',
+  productServiceId: 'svc-barba',
+  productName: 'Barba',
+  durationMinutes: 20,
+  staffId: 'staff-demo',
+  staffName: 'Dueño Demo',
+  staffIsActive: true,
+  assignAnyStaff: false,
+  startsAt: '2025-03-11T18:00:00.000Z',
+  endsAt: '2025-03-11T18:20:00.000Z',
+};
+
+describe('routeMessage mis citas', () => {
+  it('offers Mis citas from the menu and says so when there are none', () => {
+    const menu = routeMessage({ ...baseInput, text: 'hola' });
+    expect(menu.reply).toContain('5️⃣ Mis citas');
+
+    const empty = routeMessage({ ...baseInput, text: '5', upcomingAppointments: [] });
+    expect(empty.step).toBe('MENU');
+    expect(empty.reply).toContain('No tienes citas próximas');
+    expect(empty.appointmentChange).toBeUndefined();
+  });
+
+  it('opens the only upcoming appointment directly', () => {
+    const result = routeMessage({
+      ...baseInput,
+      text: 'citas',
+      upcomingAppointments: [corteAppointment],
+    });
+    expect(result.step).toBe('APPOINTMENT_ACTION');
+    expect(result.reply).toContain('Cancelar cita');
+    expect(result.reply).toContain('Cambiar hora');
+    expect(result.reply).toContain('Corte clásico');
+    expect(result.reply).toContain('Lunes 10/03 a las 10:00');
+    expect(result.context.appointmentId).toBe('appt-corte');
+  });
+
+  it('lists several appointments and opens the chosen one', () => {
+    const list = routeMessage({
+      ...baseInput,
+      text: '5',
+      upcomingAppointments: [corteAppointment, barbaAppointment],
+    });
+    expect(list.step).toBe('MY_APPOINTMENTS');
+    expect(list.reply).toContain('1️⃣');
+    expect(list.reply).toContain('2️⃣');
+    expect(list.reply).toContain('Barba');
+
+    const chosen = routeMessage({
+      ...baseInput,
+      step: 'MY_APPOINTMENTS',
+      context: list.context,
+      text: '2',
+      upcomingAppointments: [corteAppointment, barbaAppointment],
+    });
+    expect(chosen.step).toBe('APPOINTMENT_ACTION');
+    expect(chosen.context.appointmentId).toBe('appt-barba');
+    expect(chosen.reply).toContain('Barba');
+  });
+
+  it('asks before cancelling and returns to the appointment when declined', () => {
+    const declined = routeMessage({
+      ...baseInput,
+      step: 'CANCEL_CONFIRM',
+      context: { appointmentId: 'appt-corte', offeredAppointmentIds: ['appt-corte'] },
+      text: '2',
+      upcomingAppointments: [corteAppointment],
+    });
+    expect(declined.step).toBe('APPOINTMENT_ACTION');
+    expect(declined.appointmentChange).toBeUndefined();
+    expect(declined.reply).toContain('Cambiar hora');
+  });
+
+  it('cancels when the customer confirms', () => {
+    const result = routeMessage({
+      ...baseInput,
+      step: 'CANCEL_CONFIRM',
+      context: { appointmentId: 'appt-corte', offeredAppointmentIds: ['appt-corte'] },
+      text: '1',
+      upcomingAppointments: [corteAppointment],
+    });
+    expect(result.step).toBe('MENU');
+    expect(result.appointmentChange).toEqual({
+      type: 'cancel',
+      appointmentId: 'appt-corte',
+    });
+    expect(result.reply).toContain('cancelé tu cita');
+    expect(result.reply).toContain('horario quedó libre');
+  });
+
+  it('does not cancel the appointment when the customer goes back to the menu', () => {
+    const result = routeMessage({
+      ...baseInput,
+      step: 'CANCEL_CONFIRM',
+      context: { appointmentId: 'appt-corte', offeredAppointmentIds: ['appt-corte'] },
+      text: '0',
+      upcomingAppointments: [corteAppointment],
+    });
+    expect(result.step).toBe('MENU');
+    expect(result.appointmentChange).toBeUndefined();
+    expect(result.reply).toContain('5️⃣ Mis citas');
+  });
+
+  it('reschedules to a new slot and keeps the same person', () => {
+    const actionContext = {
+      appointmentId: 'appt-corte',
+      offeredAppointmentIds: ['appt-corte'],
+      productServiceId: 'svc-corte',
+      productName: 'Corte clásico',
+      durationMinutes: 30,
+      staffId: 'staff-demo',
+      staffName: 'Dueño Demo',
+    };
+    const day = routeMessage({
+      ...baseInput,
+      step: 'APPOINTMENT_ACTION',
+      context: actionContext,
+      text: '2',
+      upcomingAppointments: [corteAppointment],
+      booking: bookingFixture,
+    });
+    expect(day.step).toBe('RESCHEDULE_DATE');
+    expect(day.reply).toContain('para volver');
+    expect(day.reply).not.toContain('para cancelar');
+
+    const slot = routeMessage({
+      ...baseInput,
+      step: 'RESCHEDULE_DATE',
+      context: day.context,
+      text: '1',
+      upcomingAppointments: [corteAppointment],
+      booking: bookingFixture,
+    });
+    expect(slot.step).toBe('RESCHEDULE_SLOT');
+
+    const confirm = routeMessage({
+      ...baseInput,
+      step: 'RESCHEDULE_SLOT',
+      context: slot.context,
+      text: '2',
+      upcomingAppointments: [corteAppointment],
+      booking: bookingFixture,
+    });
+    expect(confirm.step).toBe('RESCHEDULE_CONFIRM');
+    expect(confirm.reply).toContain('Confirmar cambio');
+
+    const done = routeMessage({
+      ...baseInput,
+      step: 'RESCHEDULE_CONFIRM',
+      context: confirm.context,
+      text: 'si',
+      upcomingAppointments: [corteAppointment],
+      booking: bookingFixture,
+    });
+    expect(done.step).toBe('MENU');
+    expect(done.appointmentChange).toEqual({
+      type: 'reschedule',
+      appointmentId: 'appt-corte',
+      startsAt: '2025-03-10T16:30:00.000Z',
+      endsAt: '2025-03-10T17:00:00.000Z',
+      staffId: 'staff-demo',
+    });
+    expect(done.reply).toContain('quedó para');
+    expect(done.reply).toContain('Dueño Demo');
+  });
+
+  it('does not write when the customer picks the same time', () => {
+    const result = routeMessage({
+      ...baseInput,
+      step: 'RESCHEDULE_CONFIRM',
+      context: {
+        appointmentId: 'appt-corte',
+        offeredAppointmentIds: ['appt-corte'],
+        productServiceId: 'svc-corte',
+        productName: 'Corte clásico',
+        durationMinutes: 30,
+        staffId: 'staff-demo',
+        staffName: 'Dueño Demo',
+        selectedDate: '2025-03-10',
+        selectedSlotStartsAt: '2025-03-10T16:00:00.000Z',
+      },
+      text: '1',
+      upcomingAppointments: [corteAppointment],
+    });
+    expect(result.step).toBe('MENU');
+    expect(result.appointmentChange).toBeUndefined();
+    expect(result.reply).toContain('sigue para');
+  });
+
+  it('does not offer new times when the person is inactive', () => {
+    const result = routeMessage({
+      ...baseInput,
+      step: 'APPOINTMENT_ACTION',
+      context: {
+        appointmentId: 'appt-corte',
+        offeredAppointmentIds: ['appt-corte'],
+        productName: 'Corte clásico',
+        staffId: 'staff-demo',
+        staffName: 'Dueño Demo',
+        durationMinutes: 30,
+      },
+      text: '2',
+      upcomingAppointments: [{ ...corteAppointment, staffIsActive: false }],
+      booking: bookingFixture,
+    });
+    expect(result.step).toBe('APPOINTMENT_ACTION');
+    expect(result.appointmentChange).toBeUndefined();
+    expect(result.reply).toContain('ya no está disponible');
+    expect(result.reply).toContain('Cancelar cita');
+  });
+});

@@ -3,7 +3,9 @@ import { DateTime } from 'luxon';
 import { z } from 'zod';
 import {
   HINT_BACK_HOME,
+  HINT_BACK_STEP,
   HINT_PICK_NUMBER,
+  HINT_PICK_NUMBER_BACK,
   bold,
   lines,
   optionEmoji,
@@ -21,11 +23,16 @@ import { logger } from '../../lib/logger.js';
 import { evolutionMessenger } from '../../lib/whatsapp/evolution-client.js';
 import { metaMessenger } from '../../lib/whatsapp/meta-client.js';
 import { AppError } from '../../middleware/error-handler.js';
+import {
+  cancelCustomerAppointment,
+  rescheduleCustomerAppointment,
+} from '../appointments/service.js';
 import type {
   AppointmentIntent,
   BookingOptions,
   BotProductInfo,
   BotStaffInfo,
+  CustomerAppointmentOption,
   FlowContext,
   FlowStep,
   HandoffStatus,
@@ -53,6 +60,8 @@ const flowContextSchema = z.object({
   selectedSlotStartsAt: z.string().optional(),
   offeredDays: z.array(z.string()).optional(),
   offeredSlots: z.array(z.string()).optional(),
+  appointmentId: z.string().optional(),
+  offeredAppointmentIds: z.array(z.string()).optional(),
 });
 
 function parseFlowContext(value: unknown): FlowContext {
@@ -93,6 +102,12 @@ function parseFlowContext(value: unknown): FlowContext {
   if (data.offeredSlots !== undefined) {
     next.offeredSlots = data.offeredSlots;
   }
+  if (data.appointmentId !== undefined) {
+    next.appointmentId = data.appointmentId;
+  }
+  if (data.offeredAppointmentIds !== undefined) {
+    next.offeredAppointmentIds = data.offeredAppointmentIds;
+  }
   return next;
 }
 
@@ -107,6 +122,8 @@ function toFlowContext(partial: {
   selectedSlotStartsAt?: string | undefined;
   offeredDays?: string[] | undefined;
   offeredSlots?: string[] | undefined;
+  appointmentId?: string | undefined;
+  offeredAppointmentIds?: string[] | undefined;
 }): FlowContext {
   const next: FlowContext = {};
   if (partial.productServiceId !== undefined) {
@@ -138,6 +155,12 @@ function toFlowContext(partial: {
   }
   if (partial.offeredSlots !== undefined) {
     next.offeredSlots = partial.offeredSlots;
+  }
+  if (partial.appointmentId !== undefined) {
+    next.appointmentId = partial.appointmentId;
+  }
+  if (partial.offeredAppointmentIds !== undefined) {
+    next.offeredAppointmentIds = partial.offeredAppointmentIds;
   }
   return next;
 }
@@ -184,7 +207,31 @@ function needsBookingData(step: FlowStep): boolean {
     step === 'BOOK_STAFF' ||
     step === 'BOOK_DATE' ||
     step === 'BOOK_SLOT' ||
-    step === 'BOOK_CONFIRM'
+    step === 'BOOK_CONFIRM' ||
+    step === 'APPOINTMENT_ACTION' ||
+    step === 'RESCHEDULE_DATE' ||
+    step === 'RESCHEDULE_SLOT' ||
+    step === 'RESCHEDULE_CONFIRM'
+  );
+}
+
+function needsUpcomingAppointments(step: FlowStep): boolean {
+  return (
+    step === 'MENU' ||
+    step === 'MY_APPOINTMENTS' ||
+    step === 'APPOINTMENT_ACTION' ||
+    step === 'CANCEL_CONFIRM' ||
+    step === 'RESCHEDULE_DATE' ||
+    step === 'RESCHEDULE_SLOT' ||
+    step === 'RESCHEDULE_CONFIRM'
+  );
+}
+
+function isRescheduleStep(step: FlowStep): boolean {
+  return (
+    step === 'RESCHEDULE_DATE' ||
+    step === 'RESCHEDULE_SLOT' ||
+    step === 'RESCHEDULE_CONFIRM'
   );
 }
 
@@ -263,8 +310,15 @@ function buildBookingOptions(input: {
     return undefined;
   }
 
+  const step: FlowStep =
+    input.step === 'RESCHEDULE_DATE'
+      ? 'BOOK_DATE'
+      : input.step === 'RESCHEDULE_SLOT' || input.step === 'RESCHEDULE_CONFIRM'
+        ? 'BOOK_SLOT'
+        : input.step;
+
   const staffIds = staffIdsForBooking({
-    step: input.step,
+    step,
     context: input.context,
     text: input.text,
     staff: input.staff,
@@ -280,9 +334,9 @@ function buildBookingOptions(input: {
     now: input.now,
   };
 
-  if (input.step === 'BOOK_SERVICE' || input.step === 'BOOK_STAFF') {
+  if (step === 'BOOK_SERVICE' || step === 'BOOK_STAFF') {
     let durationMinutes = input.context.durationMinutes;
-    if (input.step === 'BOOK_SERVICE') {
+    if (step === 'BOOK_SERVICE') {
       const index = parseChoiceIndex(input.text, input.products.length);
       if (index === null) {
         return { availableDays: [], availableSlots: [] };
@@ -311,7 +365,11 @@ function buildBookingOptions(input: {
     durationMinutes,
   });
 
-  if (input.step === 'BOOK_DATE') {
+  if (step === 'APPOINTMENT_ACTION') {
+    return { availableDays, availableSlots: [] };
+  }
+
+  if (step === 'BOOK_DATE') {
     const index = parseChoiceIndex(input.text, availableDays.length);
     if (index === null) {
       return { availableDays, availableSlots: [] };
@@ -352,11 +410,21 @@ function buildConflictReply(
   selectedDate: string,
   timezone: string,
   slots: Array<{ startsAtUtc: string; label: string }>,
+  flow: 'book' | 'reschedule' = 'book',
 ): string {
   const day = DateTime.fromISO(selectedDate, { zone: timezone });
   const dayLabel = day.isValid ? day.toFormat('dd/MM') : selectedDate;
+  const hint = flow === 'reschedule' ? HINT_PICK_NUMBER_BACK : HINT_PICK_NUMBER;
 
   if (slots.length === 0) {
+    if (flow === 'reschedule') {
+      return lines(
+        `Ese horario ya no está disponible para ${bold(productName)}.`,
+        'Tampoco quedan huecos ese día. Elige otro día.',
+        '',
+        HINT_BACK_STEP,
+      );
+    }
     return lines(
       `Ese horario ya no está disponible para ${bold(productName)}.`,
       `Tampoco quedan huecos el ${dayLabel}. Elige otro día desde el menú (${optionEmoji(1)}).`,
@@ -373,7 +441,7 @@ function buildConflictReply(
     '',
     ...slotLines,
     '',
-    HINT_PICK_NUMBER,
+    hint,
   );
 }
 
@@ -711,6 +779,52 @@ async function processInboundMessage(
     name: person.name,
   }));
 
+  let upcomingAppointments: CustomerAppointmentOption[] | undefined;
+  if (needsUpcomingAppointments(persisted.flowStep)) {
+    const rows = await prisma.appointment.findMany({
+      where: {
+        businessId: business.id,
+        customerId: persisted.customerId,
+        status: { in: ['PENDING', 'CONFIRMED'] },
+        startsAt: { gt: now.toJSDate() },
+      },
+      orderBy: { startsAt: 'asc' },
+      select: {
+        id: true,
+        startsAt: true,
+        endsAt: true,
+        assignAnyStaff: true,
+        staffId: true,
+        productService: {
+          select: { id: true, name: true, durationMinutes: true },
+        },
+        staff: { select: { name: true, isActive: true } },
+      },
+    });
+
+    upcomingAppointments = rows.flatMap((row) => {
+      const startsAt = DateTime.fromJSDate(row.startsAt, { zone: 'utc' }).toUTC().toISO();
+      const endsAt = DateTime.fromJSDate(row.endsAt, { zone: 'utc' }).toUTC().toISO();
+      if (startsAt === null || endsAt === null) {
+        return [];
+      }
+      return [
+        {
+          id: row.id,
+          productServiceId: row.productService.id,
+          productName: row.productService.name,
+          durationMinutes: row.productService.durationMinutes,
+          staffId: row.staffId,
+          staffName: row.staff.name,
+          staffIsActive: row.staff.isActive,
+          assignAnyStaff: row.assignAnyStaff,
+          startsAt,
+          endsAt,
+        },
+      ];
+    });
+  }
+
   let booking: BookingOptions | undefined;
   if (needsBookingData(persisted.flowStep)) {
     const windowStart = now.setZone(business.timezone).startOf('day').toUTC();
@@ -722,6 +836,11 @@ async function processInboundMessage(
         status: { in: ['PENDING', 'CONFIRMED'] },
         startsAt: { lt: windowEnd.toJSDate() },
         endsAt: { gt: windowStart.toJSDate() },
+        ...((isRescheduleStep(persisted.flowStep) ||
+          persisted.flowStep === 'APPOINTMENT_ACTION') &&
+        persisted.flowContext.appointmentId !== undefined
+          ? { id: { not: persisted.flowContext.appointmentId } }
+          : {}),
       },
       select: {
         staffId: true,
@@ -761,6 +880,7 @@ async function processInboundMessage(
     products,
     staff,
     ...(booking !== undefined ? { booking } : {}),
+    ...(upcomingAppointments !== undefined ? { upcomingAppointments } : {}),
   });
 
   if (routeResult.reply === null) {
@@ -836,6 +956,7 @@ async function processInboundMessage(
             startsAt,
             endsAt,
             status: 'CONFIRMED',
+            assignAnyStaff: intent.assignAnyStaff === true,
           },
         });
       });
@@ -913,6 +1034,103 @@ async function processInboundMessage(
       } else {
         throw err;
       }
+    }
+  }
+
+  if (routeResult.appointmentChange !== undefined) {
+    const change = routeResult.appointmentChange;
+    let outcome: { ok: true } | { ok: false; reason: 'NOT_ACTIVE' | 'SLOT_TAKEN' };
+    if (change.type === 'cancel') {
+      outcome = await cancelCustomerAppointment({
+        businessId: business.id,
+        customerId: persisted.customerId,
+        appointmentId: change.appointmentId,
+        now: now.toJSDate(),
+      });
+    } else {
+      const startsAt = DateTime.fromISO(change.startsAt, { zone: 'utc' });
+      const endsAt = DateTime.fromISO(change.endsAt, { zone: 'utc' });
+      if (!startsAt.isValid || !endsAt.isValid) {
+        outcome = { ok: false, reason: 'NOT_ACTIVE' };
+      } else {
+        outcome = await rescheduleCustomerAppointment({
+          businessId: business.id,
+          customerId: persisted.customerId,
+          appointmentId: change.appointmentId,
+          startsAt: startsAt.toJSDate(),
+          endsAt: endsAt.toJSDate(),
+          ...(change.staffId !== undefined ? { staffId: change.staffId } : {}),
+          assignAnyStaff: change.assignAnyStaff === true,
+          now: now.toJSDate(),
+        });
+      }
+    }
+
+    if (!outcome.ok && outcome.reason === 'NOT_ACTIVE') {
+      replyText = lines('Esa cita ya no está vigente.', '', HINT_BACK_HOME);
+      nextStep = 'MENU';
+      nextContext = {};
+    } else if (!outcome.ok) {
+      const selectedDate = persisted.flowContext.selectedDate;
+      const durationMinutes = persisted.flowContext.durationMinutes;
+      const productName = persisted.flowContext.productName ?? 'servicio';
+      const conflictStaffIds =
+        persisted.flowContext.assignAnyStaff === true
+          ? staff.map((person) => person.id)
+          : persisted.flowContext.staffId !== undefined
+            ? [persisted.flowContext.staffId]
+            : [];
+
+      let conflictSlots: Array<{ startsAtUtc: string; label: string }> = [];
+      if (
+        selectedDate !== undefined &&
+        durationMinutes !== undefined &&
+        conflictStaffIds.length > 0
+      ) {
+        const windowStart = now.setZone(business.timezone).startOf('day').toUTC();
+        const windowEnd = windowStart.plus({ days: 7 });
+        const appointments = await prisma.appointment.findMany({
+          where: {
+            businessId: business.id,
+            staffId: { in: conflictStaffIds },
+            status: { in: ['PENDING', 'CONFIRMED'] },
+            startsAt: { lt: windowEnd.toJSDate() },
+            endsAt: { gt: windowStart.toJSDate() },
+            id: { not: change.appointmentId },
+          },
+          select: { staffId: true, startsAt: true, endsAt: true },
+        });
+        conflictSlots = listAvailableSlotsForStaff({
+          timezone: business.timezone,
+          date: selectedDate,
+          hours: business.hours,
+          durationMinutes,
+          staffIds: conflictStaffIds,
+          appointments,
+          now,
+        });
+      }
+
+      replyText = buildConflictReply(
+        productName,
+        selectedDate ?? '',
+        business.timezone,
+        conflictSlots,
+        'reschedule',
+      );
+      nextStep = conflictSlots.length === 0 ? 'RESCHEDULE_DATE' : 'RESCHEDULE_SLOT';
+      nextContext = toFlowContext({
+        productServiceId: persisted.flowContext.productServiceId,
+        productName: persisted.flowContext.productName,
+        durationMinutes: persisted.flowContext.durationMinutes,
+        staffId: persisted.flowContext.staffId,
+        staffName: persisted.flowContext.staffName,
+        assignAnyStaff: persisted.flowContext.assignAnyStaff,
+        selectedDate: persisted.flowContext.selectedDate,
+        offeredSlots: conflictSlots.map((slot) => slot.startsAtUtc),
+        appointmentId: change.appointmentId,
+        offeredAppointmentIds: persisted.flowContext.offeredAppointmentIds,
+      });
     }
   }
 

@@ -1,6 +1,10 @@
 import request from 'supertest';
-import { afterAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import bcrypt from 'bcrypt';
+import jwt from 'jsonwebtoken';
+import { DateTime } from 'luxon';
 import { createApp } from '../src/app.js';
+import { env } from '../src/config/env.js';
 import { prisma } from '../src/lib/prisma.js';
 import {
   connectEvolutionInstance,
@@ -32,6 +36,10 @@ const createMock = vi.mocked(createEvolutionInstance);
 const webhookMock = vi.mocked(setEvolutionWebhook);
 const stateMock = vi.mocked(getEvolutionConnectionState);
 const connectMock = vi.mocked(connectEvolutionInstance);
+
+beforeEach(() => {
+  vi.clearAllMocks();
+});
 
 describe('POST /api/operator/whatsapp/connection', () => {
   let businessId: string;
@@ -139,5 +147,133 @@ describe('POST /api/operator/whatsapp/connection', () => {
     expect(response.body.qr).toBe('data:image/png;base64,otro');
     expect(response.body.state).toBe('close');
     expect(connectMock).toHaveBeenCalledWith(INSTANCE_NAME);
+  });
+});
+
+describe('panel WhatsApp connection', () => {
+  const instanceName = `qr-panel-${Date.now()}`;
+  let businessId: string;
+  let accessToken: string;
+
+  beforeAll(async () => {
+    const business = await prisma.business.create({
+      data: {
+        name: 'QR Panel',
+        timezone: 'America/Mexico_City',
+        evolutionInstanceName: instanceName,
+        welcomeMessage: 'Hola',
+        address: '',
+        mapsUrl: '',
+        paymentMethods: 'Efectivo',
+      },
+      select: { id: true },
+    });
+    businessId = business.id;
+    const passwordHash = await bcrypt.hash('TestPass123', 12);
+    const user = await prisma.user.create({
+      data: {
+        businessId,
+        email: `qr-panel-${Date.now()}@example.test`,
+        passwordHash,
+        name: 'Dueño QR',
+        emailVerifiedAt: DateTime.utc().toJSDate(),
+      },
+      select: { id: true },
+    });
+    accessToken = jwt.sign({ sub: user.id }, env.JWT_SECRET, { expiresIn: '15m' });
+  });
+
+  afterAll(async () => {
+    if (businessId) {
+      await prisma.business.delete({ where: { id: businessId } });
+    }
+  });
+
+  it('rejects status and reconnect without a token', async () => {
+    const status = await request(app).get('/api/business/whatsapp');
+    const reconnect = await request(app).post('/api/business/whatsapp/connection');
+
+    expect(status.status).toBe(401);
+    expect(status.body).toMatchObject({ error: { code: 'UNAUTHORIZED' } });
+    expect(reconnect.status).toBe(401);
+    expect(reconnect.body).toMatchObject({ error: { code: 'UNAUTHORIZED' } });
+    expect(existsMock).not.toHaveBeenCalled();
+    expect(connectMock).not.toHaveBeenCalled();
+    expect(createMock).not.toHaveBeenCalled();
+  });
+
+  it('reports a closed session without asking for a QR', async () => {
+    existsMock.mockResolvedValue(true);
+    stateMock.mockResolvedValue('close');
+
+    const response = await request(app)
+      .get('/api/business/whatsapp')
+      .set('Authorization', `Bearer ${accessToken}`);
+
+    expect(response.status).toBe(200);
+    expect(response.body).toEqual({
+      evolutionInstanceName: instanceName,
+      state: 'close',
+      qr: null,
+    });
+    expect(connectMock).not.toHaveBeenCalled();
+    expect(createMock).not.toHaveBeenCalled();
+    expect(webhookMock).not.toHaveBeenCalled();
+  });
+
+  it('reports close when Evolution has no instance yet', async () => {
+    existsMock.mockResolvedValue(false);
+
+    const response = await request(app)
+      .get('/api/business/whatsapp')
+      .set('Authorization', `Bearer ${accessToken}`);
+
+    expect(response.status).toBe(200);
+    expect(response.body).toEqual({
+      evolutionInstanceName: instanceName,
+      state: 'close',
+      qr: null,
+    });
+    expect(stateMock).not.toHaveBeenCalled();
+    expect(createMock).not.toHaveBeenCalled();
+    expect(connectMock).not.toHaveBeenCalled();
+  });
+
+  it('returns a QR when the owner asks to reconnect', async () => {
+    existsMock.mockResolvedValue(true);
+    stateMock.mockResolvedValue('close');
+    webhookMock.mockResolvedValue(undefined);
+    connectMock.mockResolvedValue('data:image/png;base64,panel');
+
+    const response = await request(app)
+      .post('/api/business/whatsapp/connection')
+      .set('Authorization', `Bearer ${accessToken}`);
+
+    expect(response.status).toBe(200);
+    expect(response.body).toEqual({
+      evolutionInstanceName: instanceName,
+      state: 'close',
+      qr: 'data:image/png;base64,panel',
+    });
+    expect(connectMock).toHaveBeenCalledWith(instanceName);
+    expect(createMock).not.toHaveBeenCalled();
+  });
+
+  it('returns no QR when the owner is already connected', async () => {
+    existsMock.mockResolvedValue(true);
+    stateMock.mockResolvedValue('open');
+    webhookMock.mockResolvedValue(undefined);
+
+    const response = await request(app)
+      .post('/api/business/whatsapp/connection')
+      .set('Authorization', `Bearer ${accessToken}`);
+
+    expect(response.status).toBe(200);
+    expect(response.body).toEqual({
+      evolutionInstanceName: instanceName,
+      state: 'open',
+      qr: null,
+    });
+    expect(connectMock).not.toHaveBeenCalled();
   });
 });
