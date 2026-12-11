@@ -278,6 +278,34 @@ export async function cancelCustomerAppointment(input: {
   return { ok: true };
 }
 
+export async function confirmCustomerAppointment(input: {
+  businessId: string;
+  customerId: string;
+  appointmentId: string;
+  now: Date;
+}): Promise<CustomerAppointmentMutationResult> {
+  const updated = await prisma.appointment.updateMany({
+    where: {
+      id: input.appointmentId,
+      businessId: input.businessId,
+      customerId: input.customerId,
+      status: { in: ['PENDING', 'CONFIRMED'] },
+      startsAt: { gt: input.now },
+    },
+    data: { status: 'CONFIRMED' },
+  });
+
+  if (updated.count === 0) {
+    return { ok: false, reason: 'NOT_ACTIVE' };
+  }
+
+  logger.info(
+    { businessId: input.businessId, appointmentId: input.appointmentId },
+    'Cita confirmada por el cliente',
+  );
+  return { ok: true };
+}
+
 export async function rescheduleCustomerAppointment(input: {
   businessId: string;
   customerId: string;
@@ -381,6 +409,8 @@ export async function rescheduleCustomerAppointment(input: {
           startsAt: input.startsAt,
           endsAt: input.endsAt,
           staffId: chosen.id,
+          reminder24hSentAt: null,
+          reminder2hSentAt: null,
         },
       });
 

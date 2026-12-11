@@ -28,6 +28,7 @@ enum FlowStep {
   RESCHEDULE_DATE
   RESCHEDULE_SLOT
   RESCHEDULE_CONFIRM
+  APPOINTMENT_REMINDER
 }
 
 enum MessageAuthor {
@@ -245,17 +246,19 @@ model Message {
 }
 
 model Appointment {
-  id               String            @id @default(cuid())
-  businessId       String            @map("business_id")
-  customerId       String            @map("customer_id")
-  productServiceId String            @map("product_service_id")
-  staffId          String            @map("staff_id")
-  startsAt         DateTime          @map("starts_at") @db.Timestamptz
-  endsAt           DateTime          @map("ends_at") @db.Timestamptz
-  status           AppointmentStatus @default(PENDING)
-  assignAnyStaff   Boolean           @default(false) @map("assign_any_staff")
-  createdAt        DateTime          @default(now()) @map("created_at") @db.Timestamptz
-  updatedAt        DateTime          @updatedAt @map("updated_at") @db.Timestamptz
+  id                String            @id @default(cuid())
+  businessId        String            @map("business_id")
+  customerId        String            @map("customer_id")
+  productServiceId  String            @map("product_service_id")
+  staffId           String            @map("staff_id")
+  startsAt          DateTime          @map("starts_at") @db.Timestamptz
+  endsAt            DateTime          @map("ends_at") @db.Timestamptz
+  status            AppointmentStatus @default(PENDING)
+  assignAnyStaff    Boolean           @default(false) @map("assign_any_staff")
+  reminder24hSentAt DateTime?         @map("reminder_24h_sent_at") @db.Timestamptz
+  reminder2hSentAt  DateTime?         @map("reminder_2h_sent_at") @db.Timestamptz
+  createdAt         DateTime          @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt         DateTime          @updatedAt @map("updated_at") @db.Timestamptz
 
   business       Business       @relation(fields: [businessId], references: [id], onDelete: Cascade)
   customer       Customer       @relation(fields: [customerId], references: [id], onDelete: Cascade)

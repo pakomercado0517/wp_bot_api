@@ -598,6 +598,46 @@ describe('routeMessage mis citas', () => {
     expect(done.reply).toContain('Dueño Demo');
   });
 
+  it('confirms the appointment from the reminder', () => {
+    const result = routeMessage({
+      ...baseInput,
+      step: 'APPOINTMENT_REMINDER',
+      context: {
+        appointmentId: 'appt-corte',
+        offeredAppointmentIds: ['appt-corte'],
+      },
+      text: '1',
+      upcomingAppointments: [corteAppointment],
+    });
+    expect(result.step).toBe('MENU');
+    expect(result.appointmentChange).toEqual({
+      type: 'confirm',
+      appointmentId: 'appt-corte',
+    });
+    expect(result.reply).toContain('quedó confirmada');
+  });
+
+  it('opens reschedule from the reminder', () => {
+    const result = routeMessage({
+      ...baseInput,
+      step: 'APPOINTMENT_REMINDER',
+      context: {
+        appointmentId: 'appt-corte',
+        offeredAppointmentIds: ['appt-corte'],
+        productServiceId: 'svc-corte',
+        productName: 'Corte clásico',
+        durationMinutes: 30,
+        staffId: 'staff-demo',
+        staffName: 'Dueño Demo',
+      },
+      text: '2',
+      upcomingAppointments: [corteAppointment],
+      booking: bookingFixture,
+    });
+    expect(result.step).toBe('RESCHEDULE_DATE');
+    expect(result.reply).not.toContain('No reconocí esa opción');
+  });
+
   it('does not write when the customer picks the same time', () => {
     const result = routeMessage({
       ...baseInput,

@@ -11,7 +11,8 @@ export type FlowStep =
   | 'CANCEL_CONFIRM'
   | 'RESCHEDULE_DATE'
   | 'RESCHEDULE_SLOT'
-  | 'RESCHEDULE_CONFIRM';
+  | 'RESCHEDULE_CONFIRM'
+  | 'APPOINTMENT_REMINDER';
 
 export type HandoffStatus = 'BOT_HANDLING' | 'HUMAN_HANDLING' | 'RESOLVED';
 
@@ -45,6 +46,7 @@ export type CustomerAppointmentOption = {
 
 export type AppointmentChangeIntent =
   | { type: 'cancel'; appointmentId: string }
+  | { type: 'confirm'; appointmentId: string }
   | {
       type: 'reschedule';
       appointmentId: string;

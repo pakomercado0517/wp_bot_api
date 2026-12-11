@@ -1097,6 +1097,49 @@ function handleAppointmentAction(input: RouteInput, normalized: string): RouteRe
   );
 }
 
+function reminderPrompt(input: RouteInput, appointment: CustomerAppointmentOption): string {
+  const when = appointmentWhen(appointment.startsAt, input.business.timezone);
+  return lines(
+    `Tu cita de ${bold(appointment.productName)} es ${when}.`,
+    '',
+    `${optionEmoji(1)} Confirmar`,
+    `${optionEmoji(2)} Reagendar`,
+    '',
+    HINT_PICK_NUMBER_BACK,
+  );
+}
+
+function handleAppointmentReminder(input: RouteInput, normalized: string): RouteResult {
+  const appointment = findUpcoming(input, input.context.appointmentId);
+  if (appointment === undefined) {
+    return appointmentNotActive(input);
+  }
+
+  if (normalized === '1' || normalized === 'confirmar') {
+    const when = appointmentWhen(appointment.startsAt, input.business.timezone);
+    return {
+      reply: lines(
+        `Listo, tu cita de ${bold(appointment.productName)} del ${when} quedó confirmada.`,
+        '',
+        buildMenuText(input.business),
+      ),
+      step: 'MENU',
+      context: clearBookingContext(input.context),
+      appointmentChange: { type: 'confirm', appointmentId: appointment.id },
+    };
+  }
+
+  if (normalized === '2' || normalized === 'reagendar' || normalized === 'cambiar') {
+    return beginReschedule(input, appointment);
+  }
+
+  return stay(
+    'APPOINTMENT_REMINDER',
+    input.context,
+    lines('No reconocí esa opción.', '', reminderPrompt(input, appointment)),
+  );
+}
+
 function handleCancelConfirm(input: RouteInput, normalized: string): RouteResult {
   const appointment = findUpcoming(input, input.context.appointmentId);
   if (appointment === undefined) {
@@ -1403,6 +1446,8 @@ export function routeMessage(input: RouteInput): RouteResult {
       return handleRescheduleSlot({ ...input, context }, normalized);
     case 'RESCHEDULE_CONFIRM':
       return handleRescheduleConfirm({ ...input, context }, normalized);
+    case 'APPOINTMENT_REMINDER':
+      return handleAppointmentReminder({ ...input, context }, normalized);
     default: {
       const _exhaustive: never = input.step;
       return _exhaustive;
