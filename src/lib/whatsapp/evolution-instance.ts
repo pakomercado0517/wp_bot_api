@@ -3,7 +3,7 @@ import { AppError } from '../../middleware/error-handler.js';
 import { logger } from '../logger.js';
 import type { WhatsappConnectionState } from '../../types/whatsapp.js';
 
-const WEBHOOK_EVENTS = ['MESSAGES_UPSERT'] as const;
+const WEBHOOK_EVENTS = ['MESSAGES_UPSERT', 'CONNECTION_UPDATE'] as const;
 
 type EvolutionResult = {
   status: number;

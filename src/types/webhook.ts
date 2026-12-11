@@ -18,7 +18,7 @@ const messageContentSchema = z
   })
   .passthrough();
 
-export const evolutionWebhookBodySchema = z
+const evolutionMessageWebhookSchema = z
   .object({
     event: z.string(),
     instance: z.string().min(1),
@@ -39,6 +39,32 @@ export const evolutionWebhookBodySchema = z
   })
   .passthrough();
 
+const evolutionConnectionWebhookSchema = z
+  .object({
+    event: z.string(),
+    instance: z.string().min(1),
+    data: z
+      .object({
+        state: z.string().optional(),
+        status: z.string().optional(),
+        instance: z
+          .object({
+            state: z.string().optional(),
+            status: z.string().optional(),
+          })
+          .passthrough()
+          .optional(),
+      })
+      .passthrough()
+      .optional(),
+  })
+  .passthrough();
+
+export const evolutionWebhookBodySchema = z.union([
+  evolutionMessageWebhookSchema,
+  evolutionConnectionWebhookSchema,
+]);
+
 export type EvolutionWebhookBody = z.infer<typeof evolutionWebhookBodySchema>;
 
 export type NormalizedInboundMessage = {
@@ -52,12 +78,60 @@ export type NormalizedInboundMessage = {
 };
 
 const TEXT_EVENTS = new Set(['messages.upsert', 'MESSAGES_UPSERT']);
+const CONNECTION_EVENTS = new Set(['connection.update', 'CONNECTION_UPDATE']);
+
+export type WhatsappConnectionStateNotice = 'open' | 'connecting' | 'close';
+
+export type NormalizedConnectionUpdate = {
+  instanceName: string;
+  state: WhatsappConnectionStateNotice;
+};
+
+function readConnectionNotice(data: unknown): WhatsappConnectionStateNotice | null {
+  if (typeof data !== 'object' || data === null) {
+    return null;
+  }
+
+  const record = data as {
+    state?: unknown;
+    status?: unknown;
+    instance?: { state?: unknown; status?: unknown };
+  };
+  const raw =
+    (typeof record.state === 'string' ? record.state : undefined) ??
+    (typeof record.status === 'string' ? record.status : undefined) ??
+    (typeof record.instance?.state === 'string' ? record.instance.state : undefined) ??
+    (typeof record.instance?.status === 'string' ? record.instance.status : undefined);
+
+  if (raw === 'open' || raw === 'connecting' || raw === 'close') {
+    return raw;
+  }
+  return null;
+}
+
+export function normalizeEvolutionConnection(
+  body: EvolutionWebhookBody,
+): NormalizedConnectionUpdate | null {
+  if (!CONNECTION_EVENTS.has(body.event)) {
+    return null;
+  }
+
+  const state = readConnectionNotice(body.data);
+  if (state === null) {
+    return null;
+  }
+
+  return { instanceName: body.instance, state };
+}
 
 export function digitsOnly(value: string): string {
   return value.replace(/\D/g, '');
 }
 
-function extractText(message: EvolutionWebhookBody['data']['message']): string | null {
+function extractText(message: {
+  conversation?: string;
+  extendedTextMessage?: { text?: string };
+} | undefined): string | null {
   if (!message) {
     return null;
   }
@@ -74,12 +148,23 @@ function extractText(message: EvolutionWebhookBody['data']['message']): string |
 export function normalizeEvolutionMessage(
   body: EvolutionWebhookBody,
 ): NormalizedInboundMessage | null {
-  if (!TEXT_EVENTS.has(body.event)) {
+  const data = 'data' in body ? body.data : undefined;
+  if (!TEXT_EVENTS.has(body.event) || data == null || !('key' in data)) {
     return null;
   }
 
-  const remoteJid = body.data.key.remoteJid;
-  const whatsappMessageId = body.data.key.id;
+  const key = data.key;
+  if (typeof key !== 'object' || key === null) {
+    return null;
+  }
+
+  const messageKey = key as {
+    remoteJid?: string;
+    fromMe?: boolean;
+    id?: string;
+  };
+  const remoteJid = messageKey.remoteJid;
+  const whatsappMessageId = messageKey.id;
   if (!remoteJid || !whatsappMessageId) {
     return null;
   }
@@ -88,7 +173,14 @@ export function normalizeEvolutionMessage(
     return null;
   }
 
-  const text = extractText(body.data.message);
+  const message =
+    'message' in data && typeof data.message === 'object'
+      ? (data.message as {
+          conversation?: string;
+          extendedTextMessage?: { text?: string };
+        })
+      : undefined;
+  const text = extractText(message);
   if (!text) {
     return null;
   }
@@ -98,13 +190,16 @@ export function normalizeEvolutionMessage(
     return null;
   }
 
+  const contactName =
+    'pushName' in data && typeof data.pushName === 'string' ? data.pushName : undefined;
+
   return {
     instanceName: body.instance,
     phone,
     text,
     whatsappMessageId,
-    fromMe: body.data.key.fromMe === true,
-    contactName: body.data.pushName,
+    fromMe: messageKey.fromMe === true,
+    contactName,
   };
 }
 
