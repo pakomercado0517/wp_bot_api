@@ -51,10 +51,10 @@ El cliente ya puede cancelar o mover la cita desde Mis citas, y el horario queda
 
 ## 5. Aviso si WhatsApp se desconecta
 
-El webhook solo trata mensajes. El estado `close` se ve cuando el panel pregunta la conexión. Nadie recibe un correo ni un aviso si la sesión se cae.
+El webhook acepta `CONNECTION_UPDATE`. Si el estado es `close`, avisa por correo al dueño una sola vez por caída. Un `open` deja el negocio listo para avisar otra vez. El panel sigue pudiendo consultar el estado.
 
-- [ ] Aceptar en el webhook el evento `CONNECTION_UPDATE` de Evolution, además de `messages.upsert`
-- [ ] Si el estado es `close`, identificar el negocio por la instancia y registrarlo sin el texto del chat
-- [ ] Mandar un correo al dueño de ese negocio, una sola vez por caída (no un correo por cada evento repetido)
-- [ ] El panel puede seguir consultando el estado; este aviso no depende de que alguien abra la pantalla
-- [ ] Prueba: un payload `close` dispara el correo una vez; un segundo `close` seguido no lo repite; `open` deja el negocio listo para avisar otra vez si vuelve a cerrarse
+- [x] Aceptar en el webhook el evento `CONNECTION_UPDATE` de Evolution, además de `messages.upsert`
+- [x] Si el estado es `close`, identificar el negocio por la instancia y registrarlo sin el texto del chat
+- [x] Mandar un correo al dueño de ese negocio, una sola vez por caída (no un correo por cada evento repetido)
+- [x] El panel puede seguir consultando el estado; este aviso no depende de que alguien abra la pantalla
+- [x] Prueba: un payload `close` dispara el correo una vez; un segundo `close` seguido no lo repite; `open` deja el negocio listo para avisar otra vez si vuelve a cerrarse

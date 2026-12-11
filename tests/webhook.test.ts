@@ -5,6 +5,7 @@ import { DateTime } from 'luxon';
 import { createApp } from '../src/app.js';
 import { prisma } from '../src/lib/prisma.js';
 import { evolutionMessenger } from '../src/lib/whatsapp/evolution-client.js';
+import { emailSender } from '../src/lib/email/email-sender.js';
 
 vi.mock('../src/lib/whatsapp/evolution-client.js', () => ({
   evolutionMessenger: {
@@ -144,6 +145,67 @@ describe('POST /webhooks/evolution/:secret', () => {
     expect(response.body).toEqual({ status: 'ignored' });
     expect(sendTextMock).not.toHaveBeenCalled();
     expect(showTypingMock).not.toHaveBeenCalled();
+  });
+
+  it('emails the owner once per close and again after the session reopens', async () => {
+    const owner = await prisma.user.findFirst({
+      where: { businessId, role: 'OWNER' },
+      select: { id: true },
+    });
+    if (!owner) {
+      await prisma.user.create({
+        data: {
+          businessId,
+          email: `disconnect-${businessId}@example.test`,
+          passwordHash: 'not-used',
+          name: 'Dueño',
+          role: 'OWNER',
+        },
+      });
+    }
+
+    await prisma.business.update({
+      where: { id: businessId },
+      data: { whatsappCloseNotifiedAt: null },
+    });
+
+    const sendDisconnect = vi
+      .spyOn(emailSender, 'sendWhatsappDisconnectedEmail')
+      .mockResolvedValue();
+
+    const post = (state: 'close' | 'open') =>
+      request(app)
+        .post(`/webhooks/evolution/${WEBHOOK_SECRET}`)
+        .send({
+          event: 'CONNECTION_UPDATE',
+          instance: INSTANCE_NAME,
+          data: { state },
+        });
+
+    const first = await post('close');
+    expect(first.status).toBe(200);
+    expect(first.body).toEqual({ status: 'processed' });
+    expect(sendDisconnect).toHaveBeenCalledOnce();
+
+    const repeated = await post('close');
+    expect(repeated.status).toBe(200);
+    expect(repeated.body).toEqual({ status: 'processed' });
+    expect(sendDisconnect).toHaveBeenCalledOnce();
+
+    const reopened = await post('open');
+    expect(reopened.status).toBe(200);
+    expect(reopened.body).toEqual({ status: 'processed' });
+
+    const again = await post('close');
+    expect(again.status).toBe(200);
+    expect(again.body).toEqual({ status: 'processed' });
+    expect(sendDisconnect).toHaveBeenCalledTimes(2);
+
+    sendDisconnect.mockRestore();
+    await prisma.business.update({
+      where: { id: businessId },
+      data: { whatsappCloseNotifiedAt: null },
+    });
   });
 
   it('persists inbound text and replies with the menu', async () => {

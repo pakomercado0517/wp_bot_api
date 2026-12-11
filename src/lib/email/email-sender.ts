@@ -13,16 +13,25 @@ export type SendPasswordResetEmailInput = {
   token: string;
 };
 
+export type SendWhatsappDisconnectedEmailInput = {
+  to: string;
+  name: string;
+  businessName: string;
+};
+
 export interface EmailSender {
   sendVerificationEmail(input: SendVerificationEmailInput): Promise<void>;
   sendPasswordResetEmail(input: SendPasswordResetEmailInput): Promise<void>;
+  sendWhatsappDisconnectedEmail(
+    input: SendWhatsappDisconnectedEmailInput,
+  ): Promise<void>;
 }
 
 async function sendViaResend(payload: {
   to: string;
   subject: string;
   html: string;
-}): Promise<void> {
+}): Promise<boolean> {
   const response = await fetch('https://api.resend.com/emails', {
     method: 'POST',
     headers: {
@@ -42,7 +51,18 @@ async function sendViaResend(payload: {
       { status: response.status, to: payload.to },
       'Error al enviar correo vía Resend',
     );
+    return false;
   }
+
+  return true;
+}
+
+function escapeHtml(value: string): string {
+  return value
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;');
 }
 
 class DefaultEmailSender implements EmailSender {
@@ -84,6 +104,36 @@ class DefaultEmailSender implements EmailSender {
         'Email de recuperación de contraseña (modo desarrollo)',
       );
     }
+  }
+
+  async sendWhatsappDisconnectedEmail(
+    input: SendWhatsappDisconnectedEmailInput,
+  ): Promise<void> {
+    const businessName = escapeHtml(input.businessName);
+    const name = escapeHtml(input.name);
+    const panelUrl = env.APP_URL;
+
+    if (env.RESEND_API_KEY && env.EMAIL_FROM) {
+      const sent = await sendViaResend({
+        to: input.to,
+        subject: 'WhatsApp se desconectó',
+        html: `<p>Hola ${name},</p><p>WhatsApp de ${businessName} se desconectó. Vuelve a conectarlo desde el panel: <a href="${panelUrl}">${panelUrl}</a></p>`,
+      });
+      if (!sent) {
+        throw new Error('No se pudo enviar el aviso de desconexión');
+      }
+      return;
+    }
+
+    if (env.NODE_ENV !== 'production') {
+      logger.info(
+        { to: input.to },
+        'Aviso de WhatsApp desconectado (modo desarrollo)',
+      );
+      return;
+    }
+
+    throw new Error('No se pudo enviar el aviso de desconexión');
   }
 }
 

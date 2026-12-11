@@ -71,6 +71,7 @@ model Business {
   paymentMethods        String   @map("payment_methods")
   handoffTimeoutMinutes Int      @default(45) @map("handoff_timeout_minutes")
   cleanupMinutes        Int      @default(0) @map("cleanup_minutes")
+  whatsappCloseNotifiedAt DateTime? @map("whatsapp_close_notified_at") @db.Timestamptz
   createdAt             DateTime @default(now()) @map("created_at") @db.Timestamptz
   updatedAt             DateTime @updatedAt @map("updated_at") @db.Timestamptz
 

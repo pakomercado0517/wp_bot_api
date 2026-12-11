@@ -22,6 +22,7 @@ import { Prisma } from '../../generated/prisma/client.js';
 import { prisma } from '../../lib/prisma.js';
 import { logger } from '../../lib/logger.js';
 import { evolutionMessenger } from '../../lib/whatsapp/evolution-client.js';
+import { emailSender } from '../../lib/email/email-sender.js';
 import { metaMessenger } from '../../lib/whatsapp/meta-client.js';
 import { AppError } from '../../middleware/error-handler.js';
 import { isHandoffTimedOut } from '../conversations/handoff-timeout.js';
@@ -43,11 +44,13 @@ import type {
 import type {
   EvolutionWebhookBody,
   MetaWebhookBody,
+  NormalizedConnectionUpdate,
   NormalizedInboundMessage,
   WebhookProcessResult,
 } from '../../types/webhook.js';
 import {
   metaSignatureMatches,
+  normalizeEvolutionConnection,
   normalizeEvolutionMessage,
   normalizeMetaMessages,
 } from '../../types/webhook.js';
@@ -454,6 +457,77 @@ function webhookSecretMatches(provided: string, expected: string): boolean {
   return timingSafeEqual(providedHash, expectedHash);
 }
 
+async function processConnectionUpdate(
+  notice: NormalizedConnectionUpdate,
+): Promise<WebhookProcessResult> {
+  const business = await prisma.business.findUnique({
+    where: { evolutionInstanceName: notice.instanceName },
+    select: { id: true, name: true },
+  });
+
+  if (!business) {
+    logger.info({ state: notice.state }, 'Estado de WhatsApp de una instancia desconocida');
+    return { status: 'ignored' };
+  }
+
+  logger.info(
+    { businessId: business.id, state: notice.state },
+    'Estado de WhatsApp recibido',
+  );
+
+  if (notice.state === 'connecting') {
+    return { status: 'processed' };
+  }
+
+  if (notice.state === 'open') {
+    await prisma.business.update({
+      where: { id: business.id },
+      data: { whatsappCloseNotifiedAt: null },
+    });
+    return { status: 'processed' };
+  }
+
+  const claimedAt = DateTime.utc().toJSDate();
+  const claimed = await prisma.business.updateMany({
+    where: { id: business.id, whatsappCloseNotifiedAt: null },
+    data: { whatsappCloseNotifiedAt: claimedAt },
+  });
+  if (claimed.count === 0) {
+    return { status: 'processed' };
+  }
+
+  const owner = await prisma.user.findFirst({
+    where: { businessId: business.id, role: 'OWNER' },
+    orderBy: { createdAt: 'asc' },
+    select: { email: true, name: true },
+  });
+
+  if (!owner) {
+    logger.warn({ businessId: business.id }, 'No hay dueño para avisar la desconexión');
+    await prisma.business.update({
+      where: { id: business.id },
+      data: { whatsappCloseNotifiedAt: null },
+    });
+    return { status: 'processed' };
+  }
+
+  try {
+    await emailSender.sendWhatsappDisconnectedEmail({
+      to: owner.email,
+      name: owner.name,
+      businessName: business.name,
+    });
+    return { status: 'processed' };
+  } catch (err) {
+    logger.error({ err, businessId: business.id }, 'Fallo el aviso de desconexión');
+    await prisma.business.updateMany({
+      where: { id: business.id, whatsappCloseNotifiedAt: claimedAt },
+      data: { whatsappCloseNotifiedAt: null },
+    });
+    return { status: 'processed' };
+  }
+}
+
 export async function processEvolutionWebhook(
   secret: string,
   body: EvolutionWebhookBody,
@@ -464,6 +538,11 @@ export async function processEvolutionWebhook(
 
   if (env.WHATSAPP_PROVIDER !== 'evolution') {
     return { status: 'ignored' };
+  }
+
+  const connection = normalizeEvolutionConnection(body);
+  if (connection !== null) {
+    return processConnectionUpdate(connection);
   }
 
   const inbound = normalizeEvolutionMessage(body);
