@@ -5,11 +5,45 @@ const timeOfDaySchema = z
   .string()
   .regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Formato HH:mm inválido');
 
-export const businessHourSchema = z.object({
-  weekday: z.number().int().min(0).max(6),
-  opensAt: timeOfDaySchema,
-  closesAt: timeOfDaySchema,
-});
+export const businessHourSchema = z
+  .object({
+    weekday: z.number().int().min(0).max(6),
+    opensAt: timeOfDaySchema,
+    closesAt: timeOfDaySchema,
+    breakStartsAt: timeOfDaySchema.nullable().optional(),
+    breakEndsAt: timeOfDaySchema.nullable().optional(),
+  })
+  .superRefine((hour, ctx) => {
+    const breakStartsAt = hour.breakStartsAt ?? null;
+    const breakEndsAt = hour.breakEndsAt ?? null;
+
+    if (breakStartsAt === null && breakEndsAt === null) {
+      return;
+    }
+
+    if (breakStartsAt === null || breakEndsAt === null) {
+      ctx.addIssue({
+        code: 'custom',
+        message: 'La hora de comida requiere inicio y fin',
+        path: breakStartsAt === null ? ['breakStartsAt'] : ['breakEndsAt'],
+      });
+      return;
+    }
+
+    if (
+      !(
+        hour.opensAt < breakStartsAt &&
+        breakStartsAt < breakEndsAt &&
+        breakEndsAt < hour.closesAt
+      )
+    ) {
+      ctx.addIssue({
+        code: 'custom',
+        message: 'La comida debe quedar dentro del horario de apertura',
+        path: ['breakStartsAt'],
+      });
+    }
+  });
 
 export type BusinessHourInput = z.infer<typeof businessHourSchema>;
 
@@ -72,6 +106,8 @@ export type BusinessHourItem = {
   weekday: number;
   opensAt: string;
   closesAt: string;
+  breakStartsAt: string | null;
+  breakEndsAt: string | null;
 };
 
 export type BusinessSettings = {

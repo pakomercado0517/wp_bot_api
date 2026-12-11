@@ -182,6 +182,7 @@ Ruta inexistente → **404** con `code: "NOT_FOUND"`.
 - `price` del catálogo es **string** con dos decimales (ej. `"250.00"`), no number. Al crear/editar se envía como **number**.
 - `weekday` del horario: `0` = domingo … `6` = sábado.
 - Horas `opensAt` / `closesAt`: string `"HH:mm"` (24 h).
+- Comida opcional del día: `breakStartsAt` y `breakEndsAt`, ambas `"HH:mm"` o ambas ausentes/`null`. Deben cumplir `opensAt < breakStartsAt < breakEndsAt < closesAt`. El receso es del negocio y el bot no ofrece huecos en ese tramo.
 
 ---
 
@@ -419,7 +420,9 @@ Settings + horarios del negocio del usuario. Justo después de `/register`, `hou
       "id": "clx...",
       "weekday": 1,
       "opensAt": "10:00",
-      "closesAt": "19:00"
+      "closesAt": "19:00",
+      "breakStartsAt": "14:00",
+      "breakEndsAt": "16:00"
     }
   ]
 }
@@ -444,13 +447,21 @@ Para limpiar `address` o `mapsUrl`, puedes enviar `null` o `""` (se normalizan a
 ```json
 {
   "hours": [
-    { "weekday": 1, "opensAt": "10:00", "closesAt": "19:00" },
+    {
+      "weekday": 1,
+      "opensAt": "10:00",
+      "closesAt": "19:00",
+      "breakStartsAt": "14:00",
+      "breakEndsAt": "16:00"
+    },
     { "weekday": 2, "opensAt": "10:00", "closesAt": "19:00" }
   ]
 }
 ```
 
 Si se envía `hours`, **reemplaza** el horario completo del negocio (delete + create en transacción). Weekdays sin duplicar.
+
+`breakStartsAt` y `breakEndsAt` son opcionales y van juntas. Omitirlas o enviar `null` deja el día sin comida. Si llega solo una, o el tramo no queda estrictamente dentro de `opensAt`–`closesAt`, la respuesta es `400` con `VALIDATION_ERROR`. El receso aplica a todo el personal: el bot no ofrece huecos que empiecen o terminen dentro de esa hora.
 
 #### `PATCH /api/business/bot` → **200**
 

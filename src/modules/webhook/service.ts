@@ -300,7 +300,13 @@ function buildBookingOptions(input: {
   context: FlowContext;
   text: string;
   timezone: string;
-  hours: Array<{ weekday: number; opensAt: string; closesAt: string }>;
+  hours: Array<{
+    weekday: number;
+    opensAt: string;
+    closesAt: string;
+    breakStartsAt?: string | null;
+    breakEndsAt?: string | null;
+  }>;
   products: BotProductInfo[];
   staff: BotStaffInfo[];
   appointments: StaffBoundAppointment[];
@@ -589,6 +595,8 @@ async function processInboundMessage(
           weekday: true,
           opensAt: true,
           closesAt: true,
+          breakStartsAt: true,
+          breakEndsAt: true,
         },
         orderBy: { weekday: 'asc' },
       },

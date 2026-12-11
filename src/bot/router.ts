@@ -189,6 +189,11 @@ function buildFaqText(business: BotBusinessInfo): string {
             .sort((a, b) => a.weekday - b.weekday)
             .map((hour) => {
               const label = WEEKDAY_LABELS[hour.weekday] ?? `Día ${hour.weekday}`;
+              const breakStartsAt = hour.breakStartsAt ?? null;
+              const breakEndsAt = hour.breakEndsAt ?? null;
+              if (breakStartsAt !== null && breakEndsAt !== null) {
+                return `${label}: ${hour.opensAt} – ${breakStartsAt} y ${breakEndsAt} – ${hour.closesAt}`;
+              }
               return `${label}: ${hour.opensAt} – ${hour.closesAt}`;
             }),
         ];

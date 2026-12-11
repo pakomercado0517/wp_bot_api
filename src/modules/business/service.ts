@@ -13,6 +13,8 @@ const hourSelect = {
   weekday: true,
   opensAt: true,
   closesAt: true,
+  breakStartsAt: true,
+  breakEndsAt: true,
 } as const;
 
 const businessSelect = {
@@ -70,6 +72,8 @@ export async function updateBusinessService(
             weekday: hour.weekday,
             opensAt: hour.opensAt,
             closesAt: hour.closesAt,
+            breakStartsAt: hour.breakStartsAt ?? null,
+            breakEndsAt: hour.breakEndsAt ?? null,
           })),
         });
       }
