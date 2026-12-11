@@ -26,6 +26,7 @@ import { metaMessenger } from '../../lib/whatsapp/meta-client.js';
 import { AppError } from '../../middleware/error-handler.js';
 import {
   cancelCustomerAppointment,
+  confirmCustomerAppointment,
   rescheduleCustomerAppointment,
 } from '../appointments/service.js';
 import type {
@@ -210,6 +211,7 @@ function needsBookingData(step: FlowStep): boolean {
     step === 'BOOK_SLOT' ||
     step === 'BOOK_CONFIRM' ||
     step === 'APPOINTMENT_ACTION' ||
+    step === 'APPOINTMENT_REMINDER' ||
     step === 'RESCHEDULE_DATE' ||
     step === 'RESCHEDULE_SLOT' ||
     step === 'RESCHEDULE_CONFIRM'
@@ -221,6 +223,7 @@ function needsUpcomingAppointments(step: FlowStep): boolean {
     step === 'MENU' ||
     step === 'MY_APPOINTMENTS' ||
     step === 'APPOINTMENT_ACTION' ||
+    step === 'APPOINTMENT_REMINDER' ||
     step === 'CANCEL_CONFIRM' ||
     step === 'RESCHEDULE_DATE' ||
     step === 'RESCHEDULE_SLOT' ||
@@ -374,7 +377,7 @@ function buildBookingOptions(input: {
     durationMinutes,
   });
 
-  if (step === 'APPOINTMENT_ACTION') {
+  if (step === 'APPOINTMENT_ACTION' || step === 'APPOINTMENT_REMINDER') {
     return { availableDays, availableSlots: [] };
   }
 
@@ -852,7 +855,8 @@ async function processInboundMessage(
         startsAt: { lt: windowEnd.toJSDate() },
         endsAt: { gt: windowStart.toJSDate() },
         ...((isRescheduleStep(persisted.flowStep) ||
-          persisted.flowStep === 'APPOINTMENT_ACTION') &&
+          persisted.flowStep === 'APPOINTMENT_ACTION' ||
+          persisted.flowStep === 'APPOINTMENT_REMINDER') &&
         persisted.flowContext.appointmentId !== undefined
           ? { id: { not: persisted.flowContext.appointmentId } }
           : {}),
@@ -1063,6 +1067,13 @@ async function processInboundMessage(
     let outcome: { ok: true } | { ok: false; reason: 'NOT_ACTIVE' | 'SLOT_TAKEN' };
     if (change.type === 'cancel') {
       outcome = await cancelCustomerAppointment({
+        businessId: business.id,
+        customerId: persisted.customerId,
+        appointmentId: change.appointmentId,
+        now: now.toJSDate(),
+      });
+    } else if (change.type === 'confirm') {
+      outcome = await confirmCustomerAppointment({
         businessId: business.id,
         customerId: persisted.customerId,
         appointmentId: change.appointmentId,

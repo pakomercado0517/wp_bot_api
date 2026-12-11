@@ -5,15 +5,15 @@ Lo que ya está en el código queda marcado. Lo demás es lo que falta para cubr
 
 ## 1. Recordatorio anti-ausentismo
 
-No hay envío programado. El cliente no recibe un mensaje antes de la cita ni puede confirmar o reagendar desde ese aviso.
+Un barrido periódico, fuera del webhook, avisa por WhatsApp unas 24 h y unas 2 h antes de la cita. El cliente responde `1` para confirmar o `2` para reagendar. La cita guarda si cada aviso ya se envió.
 
-- [ ] Guardar en la cita si el recordatorio de 24 h y el de 2 h ya se enviaron, para no repetirlos
-- [ ] Un proceso periódico (no el webhook) que busque citas `PENDING` o `CONFIRMED` cuya hora de inicio, en la zona del negocio, caiga en la ventana de 24 h o de 2 h
-- [ ] Enviar por WhatsApp un texto con el nombre, la hora local y dos opciones: `1` confirmar, `2` reagendar
-- [ ] Si responden `1`, dejar la cita confirmada y contestarlo en ese chat
-- [ ] Si responden `2`, entrar al flujo de reagendado que ya existe y liberar el horario anterior al guardar el nuevo
-- [ ] No mandar el aviso si la cita ya está cancelada, si el chat está en mano de una persona o si el bot del negocio está apagado
-- [ ] Prueba sin teléfono: una cita dentro de la ventana genera el texto una sola vez; fuera de la ventana, no
+- [x] Guardar en la cita si el recordatorio de 24 h y el de 2 h ya se enviaron, para no repetirlos
+- [x] Un proceso periódico (no el webhook) que busque citas `PENDING` o `CONFIRMED` cuya hora de inicio, en la zona del negocio, caiga en la ventana de 24 h o de 2 h
+- [x] Enviar por WhatsApp un texto con el nombre, la hora local y dos opciones: `1` confirmar, `2` reagendar
+- [x] Si responden `1`, dejar la cita confirmada y contestarlo en ese chat
+- [x] Si responden `2`, entrar al flujo de reagendado que ya existe y liberar el horario anterior al guardar el nuevo
+- [x] No mandar el aviso si la cita ya está cancelada, si el chat está en mano de una persona o si el bot del negocio está apagado
+- [x] Prueba sin teléfono: una cita dentro de la ventana genera el texto una sola vez; fuera de la ventana, no
 
 ## 2. Pausa automática cuando responde una persona
 
