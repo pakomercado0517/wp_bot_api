@@ -58,44 +58,61 @@ enum AuthActionTokenType {
 }
 
 model Business {
-  id                     String   @id @default(cuid())
-  name                   String
-  timezone               String
-  evolutionInstanceName  String   @unique @map("evolution_instance_name")
-  whatsappPhoneNumberId  String?  @unique @map("whatsapp_phone_number_id")
-  isBotActive            Boolean  @default(true) @map("is_bot_active")
-  welcomeMessage         String   @map("welcome_message")
-  address                String
-  mapsUrl                String   @map("maps_url")
-  paymentMethods         String   @map("payment_methods")
-  handoffTimeoutMinutes  Int      @default(120) @map("handoff_timeout_minutes")
-  createdAt              DateTime @default(now()) @map("created_at") @db.Timestamptz
-  updatedAt              DateTime @updatedAt @map("updated_at") @db.Timestamptz
+  id                    String   @id @default(cuid())
+  name                  String
+  timezone              String
+  evolutionInstanceName String   @unique @map("evolution_instance_name")
+  whatsappPhoneNumberId String?  @unique @map("whatsapp_phone_number_id")
+  isBotActive           Boolean  @default(true) @map("is_bot_active")
+  welcomeMessage        String   @map("welcome_message")
+  address               String
+  mapsUrl               String   @map("maps_url")
+  paymentMethods        String   @map("payment_methods")
+  handoffTimeoutMinutes Int      @default(120) @map("handoff_timeout_minutes")
+  createdAt             DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt             DateTime @updatedAt @map("updated_at") @db.Timestamptz
 
-  hours          BusinessHour[]
-  users          User[]
+  hours           BusinessHour[]
+  users           User[]
   productServices ProductService[]
-  staff          Staff[]
-  customers      Customer[]
-  conversations  Conversation[]
-  appointments   Appointment[]
+  staff           Staff[]
+  customers       Customer[]
+  conversations   Conversation[]
+  appointments    Appointment[]
+  closures        BusinessClosure[]
 
   @@map("businesses")
 }
 
 model BusinessHour {
-  id         String   @id @default(cuid())
-  businessId String   @map("business_id")
-  weekday    Int
-  opensAt    String   @map("opens_at")
-  closesAt   String   @map("closes_at")
-  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz
-  updatedAt  DateTime @updatedAt @map("updated_at") @db.Timestamptz
+  id            String   @id @default(cuid())
+  businessId    String   @map("business_id")
+  weekday       Int
+  opensAt       String   @map("opens_at")
+  closesAt      String   @map("closes_at")
+  breakStartsAt String?  @map("break_starts_at")
+  breakEndsAt   String?  @map("break_ends_at")
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt     DateTime @updatedAt @map("updated_at") @db.Timestamptz
 
   business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
 
   @@unique([businessId, weekday])
   @@map("business_hours")
+}
+
+model BusinessClosure {
+  id         String   @id @default(cuid())
+  businessId String   @map("business_id")
+  date       DateTime @db.Date
+  label      String?
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt  DateTime @updatedAt @map("updated_at") @db.Timestamptz
+
+  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+
+  @@unique([businessId, date])
+  @@map("business_closures")
 }
 
 model User {
@@ -187,9 +204,9 @@ model Customer {
   createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz
   updatedAt         DateTime  @updatedAt @map("updated_at") @db.Timestamptz
 
-  business      Business       @relation(fields: [businessId], references: [id], onDelete: Cascade)
-  conversation  Conversation?
-  appointments  Appointment[]
+  business     Business      @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  conversation Conversation?
+  appointments Appointment[]
 
   @@unique([businessId, phoneNumber])
   @@map("customers")
@@ -214,13 +231,13 @@ model Conversation {
 }
 
 model Message {
-  id                 String           @id @default(cuid())
-  conversationId     String           @map("conversation_id")
-  whatsappMessageId  String           @unique @map("whatsapp_message_id")
-  body               String
-  author             MessageAuthor
-  direction          MessageDirection
-  createdAt          DateTime         @default(now()) @map("created_at") @db.Timestamptz
+  id                String           @id @default(cuid())
+  conversationId    String           @map("conversation_id")
+  whatsappMessageId String           @unique @map("whatsapp_message_id")
+  body              String
+  author            MessageAuthor
+  direction         MessageDirection
+  createdAt         DateTime         @default(now()) @map("created_at") @db.Timestamptz
 
   conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
 

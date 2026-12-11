@@ -3,6 +3,7 @@ import { Prisma } from '../../generated/prisma/client.js';
 import { prisma } from '../../lib/prisma.js';
 import { logger } from '../../lib/logger.js';
 import { AppError } from '../../middleware/error-handler.js';
+import { isInstantOnClosure } from '../closures/service.js';
 import type {
   AppointmentBookItem,
   AppointmentBookQuery,
@@ -315,6 +316,24 @@ export async function rescheduleCustomerAppointment(input: {
         input.startsAt.getTime() === existing.startsAt.getTime()
       ) {
         return { ok: true };
+      }
+
+      const business = await tx.business.findUnique({
+        where: { id: input.businessId },
+        select: { timezone: true },
+      });
+      if (!business) {
+        return { ok: false, reason: 'NOT_ACTIVE' };
+      }
+      if (
+        await isInstantOnClosure(
+          tx,
+          input.businessId,
+          input.startsAt,
+          business.timezone,
+        )
+      ) {
+        return { ok: false, reason: 'SLOT_TAKEN' };
       }
 
       const candidates = await tx.staff.findMany({

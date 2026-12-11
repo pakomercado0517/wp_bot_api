@@ -12,6 +12,7 @@ import { appointmentsRouter } from './modules/appointments/index.js';
 import { authRouter } from './modules/auth/index.js';
 import { businessRouter } from './modules/business/index.js';
 import { catalogRouter } from './modules/catalog/index.js';
+import { closuresRouter } from './modules/closures/index.js';
 import { conversationsRouter } from './modules/conversations/index.js';
 import { healthRouter } from './modules/health/index.js';
 import { businessWhatsappRouter, operatorRouter } from './modules/whatsapp/index.js';
@@ -125,6 +126,7 @@ export function createApp(): Express {
   app.use('/api/business', businessRouter);
   app.use('/api/catalog', catalogRouter);
   app.use('/api/staff', staffRouter);
+  app.use('/api/closures', closuresRouter);
   app.use('/api/appointments', appointmentsRouter);
 
   app.use(notFoundHandler);

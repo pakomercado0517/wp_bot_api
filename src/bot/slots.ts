@@ -4,6 +4,8 @@ export type SlotHour = {
   weekday: number;
   opensAt: string;
   closesAt: string;
+  breakStartsAt?: string | null;
+  breakEndsAt?: string | null;
 };
 
 export type SlotAppointment = {
@@ -25,6 +27,7 @@ type ListDaysInput = {
   hours: SlotHour[];
   durationMinutes: number;
   appointments: SlotAppointment[];
+  closedDates?: string[];
   from: DateTime;
   dayCount: number;
 };
@@ -35,6 +38,7 @@ type ListSlotsInput = {
   hours: SlotHour[];
   durationMinutes: number;
   appointments: SlotAppointment[];
+  closedDates?: string[];
   now: DateTime;
 };
 
@@ -62,9 +66,60 @@ function toSchemaWeekday(luxonWeekday: number): number {
   return luxonWeekday === 7 ? 0 : luxonWeekday;
 }
 
+function clockOnDay(day: DateTime, value: string): DateTime | null {
+  const [hour, minute] = value.split(':').map(Number);
+  if (
+    hour === undefined ||
+    minute === undefined ||
+    Number.isNaN(hour) ||
+    Number.isNaN(minute)
+  ) {
+    return null;
+  }
+
+  return day.set({ hour, minute, second: 0, millisecond: 0 });
+}
+
+/** Ventanas de atención del día. Con comida, la tarde arranca al terminar el receso. */
+function attendanceWindows(
+  day: DateTime,
+  businessHour: SlotHour,
+): Array<{ start: DateTime; end: DateTime }> | null {
+  const opens = clockOnDay(day, businessHour.opensAt);
+  const closes = clockOnDay(day, businessHour.closesAt);
+  if (opens === null || closes === null || opens >= closes) {
+    return null;
+  }
+
+  const breakStartsAt = businessHour.breakStartsAt ?? null;
+  const breakEndsAt = businessHour.breakEndsAt ?? null;
+  if (breakStartsAt === null || breakEndsAt === null) {
+    return [{ start: opens, end: closes }];
+  }
+
+  const breakStart = clockOnDay(day, breakStartsAt);
+  const breakEnd = clockOnDay(day, breakEndsAt);
+  if (
+    breakStart === null ||
+    breakEnd === null ||
+    !(opens < breakStart && breakStart < breakEnd && breakEnd < closes)
+  ) {
+    return [{ start: opens, end: closes }];
+  }
+
+  return [
+    { start: opens, end: breakStart },
+    { start: breakEnd, end: closes },
+  ];
+}
+
 export function listAvailableSlots(input: ListSlotsInput): AvailableSlot[] {
   const day = DateTime.fromISO(input.date, { zone: input.timezone });
   if (!day.isValid) {
+    return [];
+  }
+
+  if ((input.closedDates ?? []).includes(input.date)) {
     return [];
   }
 
@@ -76,55 +131,35 @@ export function listAvailableSlots(input: ListSlotsInput): AvailableSlot[] {
     return [];
   }
 
-  const [openHour, openMinute] = businessHour.opensAt.split(':').map(Number);
-  const [closeHour, closeMinute] = businessHour.closesAt.split(':').map(Number);
-
-  if (
-    openHour === undefined ||
-    openMinute === undefined ||
-    closeHour === undefined ||
-    closeMinute === undefined ||
-    Number.isNaN(openHour) ||
-    Number.isNaN(openMinute) ||
-    Number.isNaN(closeHour) ||
-    Number.isNaN(closeMinute)
-  ) {
+  const windows = attendanceWindows(day, businessHour);
+  if (windows === null) {
     return [];
   }
-
-  let cursor = day.set({
-    hour: openHour,
-    minute: openMinute,
-    second: 0,
-    millisecond: 0,
-  });
-  const closes = day.set({
-    hour: closeHour,
-    minute: closeMinute,
-    second: 0,
-    millisecond: 0,
-  });
 
   const nowUtc = input.now.toUTC();
   const slots: AvailableSlot[] = [];
 
-  while (cursor.plus({ minutes: input.durationMinutes }) <= closes) {
-    const end = cursor.plus({ minutes: input.durationMinutes });
-    const startUtc = cursor.toUTC();
-    const endUtc = end.toUTC();
+  for (const window of windows) {
+    let cursor = window.start;
 
-    if (startUtc >= nowUtc) {
-      const startMs = startUtc.toMillis();
-      const endMs = endUtc.toMillis();
-      if (!overlaps(startMs, endMs, input.appointments)) {
-        slots.push({
-          startsAtUtc: startUtc.toISO()!,
-          label: cursor.toFormat('HH:mm'),
-        });
+    while (cursor.plus({ minutes: input.durationMinutes }) <= window.end) {
+      const end = cursor.plus({ minutes: input.durationMinutes });
+      const startUtc = cursor.toUTC();
+      const endUtc = end.toUTC();
+
+      if (startUtc >= nowUtc) {
+        const startMs = startUtc.toMillis();
+        const endMs = endUtc.toMillis();
+        if (!overlaps(startMs, endMs, input.appointments)) {
+          slots.push({
+            startsAtUtc: startUtc.toISO()!,
+            label: cursor.toFormat('HH:mm'),
+          });
+        }
       }
-    }
 
-    cursor = cursor.plus({ minutes: input.durationMinutes });
+      cursor = cursor.plus({ minutes: input.durationMinutes });
+    }
   }
 
   return slots;
@@ -147,6 +182,7 @@ export function listAvailableDays(input: ListDaysInput): string[] {
       hours: input.hours,
       durationMinutes: input.durationMinutes,
       appointments: input.appointments,
+      ...(input.closedDates !== undefined ? { closedDates: input.closedDates } : {}),
       now: input.from,
     });
 
@@ -165,6 +201,7 @@ type StaffSlotsInput = {
   durationMinutes: number;
   staffIds: string[];
   appointments: StaffBoundAppointment[];
+  closedDates?: string[];
   now: DateTime;
 };
 
@@ -180,6 +217,7 @@ function slotsForOneStaff(
     appointments: input.appointments.filter(
       (appointment) => appointment.staffId === staffId,
     ),
+    ...(input.closedDates !== undefined ? { closedDates: input.closedDates } : {}),
     now: input.now,
   });
 }
@@ -224,6 +262,7 @@ export function listAvailableDaysForStaff(
       durationMinutes: input.durationMinutes,
       staffIds: input.staffIds,
       appointments: input.appointments,
+      ...(input.closedDates !== undefined ? { closedDates: input.closedDates } : {}),
       now: input.from,
     });
 

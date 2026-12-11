@@ -119,6 +119,38 @@ describe('routeMessage', () => {
     expect(result.reply).toContain('Efectivo y transferencia');
   });
 
+  it('shows a split schedule when the day has a meal break', () => {
+    const result = routeMessage({
+      ...baseInput,
+      text: '3',
+      business: {
+        ...baseInput.business,
+        hours: [
+          {
+            weekday: 1,
+            opensAt: '10:00',
+            closesAt: '19:00',
+            breakStartsAt: '14:00',
+            breakEndsAt: '16:00',
+          },
+        ],
+      },
+    });
+    expect(result.reply).toContain('Lunes: 10:00 – 14:00 y 16:00 – 19:00');
+  });
+
+  it('lists a closed date in the FAQ', () => {
+    const result = routeMessage({
+      ...baseInput,
+      text: '3',
+      business: {
+        ...baseInput.business,
+        closures: [{ date: '2026-12-25', label: 'Navidad' }],
+      },
+    });
+    expect(result.reply).toContain('Cerrado: 25/12 Navidad');
+  });
+
   it('hands off to a human with option 4', () => {
     const result = routeMessage({ ...baseInput, text: '4' });
     expect(result.reply).toContain('comunicando con una persona');

@@ -189,9 +189,26 @@ function buildFaqText(business: BotBusinessInfo): string {
             .sort((a, b) => a.weekday - b.weekday)
             .map((hour) => {
               const label = WEEKDAY_LABELS[hour.weekday] ?? `Día ${hour.weekday}`;
+              const breakStartsAt = hour.breakStartsAt ?? null;
+              const breakEndsAt = hour.breakEndsAt ?? null;
+              if (breakStartsAt !== null && breakEndsAt !== null) {
+                return `${label}: ${hour.opensAt} – ${breakStartsAt} y ${breakEndsAt} – ${hour.closesAt}`;
+              }
               return `${label}: ${hour.opensAt} – ${hour.closesAt}`;
             }),
         ];
+
+  for (const closure of business.closures ?? []) {
+    const [, month, day] = closure.date.split('-');
+    if (day === undefined || month === undefined) {
+      continue;
+    }
+    const stamp = `${day}/${month}`;
+    const name = closure.label?.trim() ?? '';
+    hourLines.push(
+      name.length > 0 ? `Cerrado: ${stamp} ${name}` : `Cerrado: ${stamp}`,
+    );
+  }
 
   const sections: string[] = [...hourLines];
 

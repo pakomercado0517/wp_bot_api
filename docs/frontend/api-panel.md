@@ -170,6 +170,8 @@ Ruta inexistente → **404** con `code: "NOT_FOUND"`.
 | `STAFF_NOT_FOUND`          | 404  | Persona de otro negocio o inexistente           |
 | `APPOINTMENT_NOT_FOUND`    | 404  | Cita de otro negocio o inexistente              |
 | `STAFF_IN_USE`             | 409  | Borrar persona con citas asociadas              |
+| `CLOSURE_NOT_FOUND`        | 404  | Día cerrado de otro negocio o inexistente       |
+| `CLOSURE_DATE_TAKEN`       | 409  | Esa fecha ya está cerrada                       |
 | `INTERNAL_ERROR`           | 500  | Error no controlado                             |
 
 **Recomendación:** ramificar la UI por `error.code`, no solo por status HTTP.
@@ -182,6 +184,7 @@ Ruta inexistente → **404** con `code: "NOT_FOUND"`.
 - `price` del catálogo es **string** con dos decimales (ej. `"250.00"`), no number. Al crear/editar se envía como **number**.
 - `weekday` del horario: `0` = domingo … `6` = sábado.
 - Horas `opensAt` / `closesAt`: string `"HH:mm"` (24 h).
+- Comida opcional del día: `breakStartsAt` y `breakEndsAt`, ambas `"HH:mm"` o ambas ausentes/`null`. Deben cumplir `opensAt < breakStartsAt < breakEndsAt < closesAt`. El receso es del negocio y el bot no ofrece huecos en ese tramo.
 
 ---
 
@@ -419,7 +422,9 @@ Settings + horarios del negocio del usuario. Justo después de `/register`, `hou
       "id": "clx...",
       "weekday": 1,
       "opensAt": "10:00",
-      "closesAt": "19:00"
+      "closesAt": "19:00",
+      "breakStartsAt": "14:00",
+      "breakEndsAt": "16:00"
     }
   ]
 }
@@ -444,13 +449,21 @@ Para limpiar `address` o `mapsUrl`, puedes enviar `null` o `""` (se normalizan a
 ```json
 {
   "hours": [
-    { "weekday": 1, "opensAt": "10:00", "closesAt": "19:00" },
+    {
+      "weekday": 1,
+      "opensAt": "10:00",
+      "closesAt": "19:00",
+      "breakStartsAt": "14:00",
+      "breakEndsAt": "16:00"
+    },
     { "weekday": 2, "opensAt": "10:00", "closesAt": "19:00" }
   ]
 }
 ```
 
 Si se envía `hours`, **reemplaza** el horario completo del negocio (delete + create en transacción). Weekdays sin duplicar.
+
+`breakStartsAt` y `breakEndsAt` son opcionales y van juntas. Omitirlas o enviar `null` deja el día sin comida. Si llega solo una, o el tramo no queda estrictamente dentro de `opensAt`–`closesAt`, la respuesta es `400` con `VALIDATION_ERROR`. El receso aplica a todo el personal: el bot no ofrece huecos que empiecen o terminen dentro de esa hora.
 
 #### `PATCH /api/business/bot` → **200**
 
@@ -633,6 +646,38 @@ Para próximas citas, el panel puede pedir desde hoy hasta hoy + 30. Para recien
 Sin body. Responde 200 con el ítem del libro y `status: "CANCELLED"`. Si ya estaba cancelada, responde 200 con el mismo cuerpo y no vuelve a escribir. Una cita de otro negocio o un id inexistente responden 404 `APPOINTMENT_NOT_FOUND`.
 
 Cancelar libera ese inicio para una reserva nueva. No se envía mensaje por WhatsApp.
+
+---
+
+### 7.11 Días festivos
+
+Cierra una fecha concreta sin cambiar `hours`. Borrar la fila vuelve a abrir ese día. El cierre vale para todo el personal. Las citas ya agendadas no se cancelan y no se avisa por WhatsApp.
+
+`date` es `YYYY-MM-DD` en la zona del negocio (`GET /api/business` → `timezone`). Solo hoy o una fecha futura.
+
+#### `GET /api/closures` → **200**
+
+Arreglo de cierres desde hoy, ordenado por fecha.
+
+```json
+[
+  { "id": "clx...", "date": "2026-12-25", "label": "Navidad" }
+]
+```
+
+`label` es `string | null`.
+
+#### `POST /api/closures` → **201**
+
+```json
+{ "date": "2026-12-25", "label": "Navidad" }
+```
+
+`label` es opcional. Se recorta; vacío o ausente se guarda como `null` (máximo 80 caracteres). Fecha pasada: `400` `VALIDATION_ERROR`. Fecha ya cerrada: `409` `CLOSURE_DATE_TAKEN`.
+
+#### `DELETE /api/closures/:id` → **204**
+
+Sin body. Otro negocio o id inexistente: `404` `CLOSURE_NOT_FOUND`.
 
 ---
 

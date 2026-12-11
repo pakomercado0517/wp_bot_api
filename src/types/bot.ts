@@ -61,7 +61,14 @@ export type BotBusinessInfo = {
   address: string;
   mapsUrl: string;
   paymentMethods: string;
-  hours: Array<{ weekday: number; opensAt: string; closesAt: string }>;
+  hours: Array<{
+    weekday: number;
+    opensAt: string;
+    closesAt: string;
+    breakStartsAt?: string | null;
+    breakEndsAt?: string | null;
+  }>;
+  closures?: Array<{ date: string; label: string | null }>;
 };
 
 export type BotProductInfo = {

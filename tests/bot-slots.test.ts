@@ -97,6 +97,107 @@ describe('listAvailableDays', () => {
     // Mon 10, Tue 11 open; Wed 12 closed
     expect(days).toEqual(['2025-03-10', '2025-03-11']);
   });
+
+  it('omits a closed date even when that weekday is open', () => {
+    const slots = listAvailableSlots({
+      timezone,
+      date: '2025-03-10',
+      hours: [{ weekday: 1, opensAt: '10:00', closesAt: '12:00' }],
+      durationMinutes: 30,
+      appointments: [],
+      closedDates: ['2025-03-10'],
+      now: DateTime.fromISO('2025-03-01T12:00:00Z'),
+    });
+    expect(slots).toEqual([]);
+
+    const from = DateTime.fromISO('2025-03-10T12:00:00Z');
+    const days = listAvailableDays({
+      timezone,
+      hours: [
+        { weekday: 1, opensAt: '10:00', closesAt: '11:00' },
+        { weekday: 2, opensAt: '10:00', closesAt: '11:00' },
+      ],
+      durationMinutes: 30,
+      appointments: [],
+      closedDates: ['2025-03-10'],
+      from,
+      dayCount: 3,
+    });
+    expect(days).toEqual(['2025-03-11']);
+  });
+
+  it('skips the meal break and restarts the afternoon at the break end', () => {
+    const slots = listAvailableSlots({
+      timezone,
+      date: '2025-03-10',
+      hours: [
+        {
+          weekday: 1,
+          opensAt: '10:00',
+          closesAt: '19:00',
+          breakStartsAt: '14:00',
+          breakEndsAt: '16:00',
+        },
+      ],
+      durationMinutes: 30,
+      appointments: [],
+      now: DateTime.fromISO('2025-03-01T12:00:00Z'),
+    });
+
+    const labels = slots.map((slot) => slot.label);
+    expect(labels).toContain('13:30');
+    expect(labels).toContain('16:00');
+    expect(labels.some((label) => label >= '14:00' && label < '16:00')).toBe(false);
+  });
+
+  it('drops a slot that would run into the meal break', () => {
+    const slots = listAvailableSlots({
+      timezone,
+      date: '2025-03-10',
+      hours: [
+        {
+          weekday: 1,
+          opensAt: '10:30',
+          closesAt: '19:00',
+          breakStartsAt: '14:00',
+          breakEndsAt: '16:00',
+        },
+      ],
+      durationMinutes: 60,
+      appointments: [],
+      now: DateTime.fromISO('2025-03-01T12:00:00Z'),
+    });
+
+    const labels = slots.map((slot) => slot.label);
+    expect(labels).not.toContain('13:30');
+    expect(labels).toContain('12:30');
+    expect(labels).toContain('16:00');
+  });
+
+  it('starts the afternoon on the break end when duration does not land there', () => {
+    const slots = listAvailableSlots({
+      timezone,
+      date: '2025-03-10',
+      hours: [
+        {
+          weekday: 1,
+          opensAt: '10:00',
+          closesAt: '19:00',
+          breakStartsAt: '14:00',
+          breakEndsAt: '16:00',
+        },
+      ],
+      durationMinutes: 45,
+      appointments: [],
+      now: DateTime.fromISO('2025-03-01T12:00:00Z'),
+    });
+
+    const labels = slots.map((slot) => slot.label);
+    expect(labels).toContain('13:00');
+    expect(labels).not.toContain('13:45');
+    expect(labels).not.toContain('14:15');
+    expect(labels[labels.indexOf('13:00') + 1]).toBe('16:00');
+  });
 });
 
 describe('listAvailableSlotsForStaff', () => {
