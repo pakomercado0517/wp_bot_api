@@ -63,6 +63,7 @@ export type BotBusinessInfo = {
   address: string;
   mapsUrl: string;
   paymentMethods: string;
+  cleanupMinutes?: number;
   hours: Array<{
     weekday: number;
     opensAt: string;

@@ -28,6 +28,7 @@ const businessSelect = {
   mapsUrl: true,
   paymentMethods: true,
   handoffTimeoutMinutes: true,
+  cleanupMinutes: true,
   hours: {
     select: hourSelect,
     orderBy: { weekday: 'asc' as const },
@@ -93,6 +94,9 @@ export async function updateBusinessService(
           : {}),
         ...(input.handoffTimeoutMinutes !== undefined
           ? { handoffTimeoutMinutes: input.handoffTimeoutMinutes }
+          : {}),
+        ...(input.cleanupMinutes !== undefined
+          ? { cleanupMinutes: input.cleanupMinutes }
           : {}),
       },
       select: businessSelect,

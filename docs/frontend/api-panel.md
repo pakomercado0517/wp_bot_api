@@ -417,6 +417,7 @@ Settings + horarios del negocio del usuario. Justo después de `/register`, `hou
   "mapsUrl": "https://maps.google.com/...",
   "paymentMethods": "Efectivo, transferencia SPEI...",
   "handoffTimeoutMinutes": 45,
+  "cleanupMinutes": 0,
   "hours": [
     {
       "id": "clx...",
@@ -432,9 +433,9 @@ Settings + horarios del negocio del usuario. Justo después de `/register`, `hou
 
 #### `PATCH /api/business` → **200**
 
-Actualización parcial. Hay que enviar **al menos un** campo (`timezone`, `welcomeMessage`, `address`, `mapsUrl`, `paymentMethods`, `handoffTimeoutMinutes` o `hours`). Response: mismo shape que `GET`.
+Actualización parcial. Hay que enviar **al menos un** campo (`timezone`, `welcomeMessage`, `address`, `mapsUrl`, `paymentMethods`, `handoffTimeoutMinutes`, `cleanupMinutes` o `hours`). Response: mismo shape que `GET`.
 Para limpiar `address` o `mapsUrl`, puedes enviar `null` o `""` (se normalizan a `""`).
-`handoffTimeoutMinutes` es un entero entre 30 y 60.
+`handoffTimeoutMinutes` es un entero entre 30 y 60. `cleanupMinutes` es un entero entre 0 y 120: minutos de limpieza después de cada cita, los mismos para todos los servicios. `0` no agrega tiempo.
 
 **Body (ejemplos)**
 
@@ -444,7 +445,8 @@ Para limpiar `address` o `mapsUrl`, puedes enviar `null` o `""` (se normalizan a
   "address": "Nueva dirección",
   "mapsUrl": "https://maps.google.com/?q=...",
   "paymentMethods": "Efectivo y SPEI",
-  "handoffTimeoutMinutes": 45
+  "handoffTimeoutMinutes": 45,
+  "cleanupMinutes": 10
 }
 ```
 

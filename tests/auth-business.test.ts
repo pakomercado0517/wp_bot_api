@@ -161,6 +161,22 @@ describe('register & business endpoints', () => {
     expect((tooHigh.body as { error: { code: string } }).error.code).toBe(
       'VALIDATION_ERROR',
     );
+
+    const cleanupRes = await request(app)
+      .patch('/api/business')
+      .set('Authorization', `Bearer ${auth.accessToken}`)
+      .send({ cleanupMinutes: 10 });
+    expect(cleanupRes.status).toBe(200);
+    expect((cleanupRes.body as BusinessSettings).cleanupMinutes).toBe(10);
+
+    const negativeCleanup = await request(app)
+      .patch('/api/business')
+      .set('Authorization', `Bearer ${auth.accessToken}`)
+      .send({ cleanupMinutes: -1 });
+    expect(negativeCleanup.status).toBe(400);
+    expect((negativeCleanup.body as { error: { code: string } }).error.code).toBe(
+      'VALIDATION_ERROR',
+    );
   });
 
   it('supports refresh token rotation, logout, email verification and password reset', async () => {
