@@ -271,6 +271,33 @@ describe('routeMessage', () => {
     expect(confirm.context).toEqual({});
   });
 
+  it('stores cleanup on the booking and keeps the service duration in the menu', () => {
+    const services = routeMessage({
+      ...baseInput,
+      business: { ...baseInput.business, cleanupMinutes: 10 },
+      text: '1',
+    });
+    expect(services.reply).toContain('(30 min)');
+    expect(services.reply).not.toContain('40 min');
+
+    const booked = routeMessage({
+      ...baseInput,
+      business: { ...baseInput.business, cleanupMinutes: 10 },
+      step: 'BOOK_CONFIRM',
+      context: {
+        productServiceId: 'svc-corte',
+        productName: 'Corte clásico',
+        durationMinutes: 30,
+        staffId: 'staff-demo',
+        staffName: 'Dueño Demo',
+        selectedDate: '2025-03-10',
+        selectedSlotStartsAt: '2025-03-10T16:00:00.000Z',
+      },
+      text: 'si',
+    });
+    expect(booked.appointment?.endsAt).toBe('2025-03-10T16:40:00.000Z');
+  });
+
   it('returns to BOOK_SLOT when confirmation is declined', () => {
     const result = routeMessage({
       ...baseInput,

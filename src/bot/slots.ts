@@ -26,6 +26,7 @@ type ListDaysInput = {
   timezone: string;
   hours: SlotHour[];
   durationMinutes: number;
+  cleanupMinutes?: number;
   appointments: SlotAppointment[];
   closedDates?: string[];
   from: DateTime;
@@ -37,6 +38,7 @@ type ListSlotsInput = {
   date: string;
   hours: SlotHour[];
   durationMinutes: number;
+  cleanupMinutes?: number;
   appointments: SlotAppointment[];
   closedDates?: string[];
   now: DateTime;
@@ -138,12 +140,14 @@ export function listAvailableSlots(input: ListSlotsInput): AvailableSlot[] {
 
   const nowUtc = input.now.toUTC();
   const slots: AvailableSlot[] = [];
+  const cleanupMinutes = input.cleanupMinutes ?? 0;
+  const blockedMinutes = input.durationMinutes + cleanupMinutes;
 
   for (const window of windows) {
     let cursor = window.start;
 
     while (cursor.plus({ minutes: input.durationMinutes }) <= window.end) {
-      const end = cursor.plus({ minutes: input.durationMinutes });
+      const end = cursor.plus({ minutes: blockedMinutes });
       const startUtc = cursor.toUTC();
       const endUtc = end.toUTC();
 
@@ -181,6 +185,9 @@ export function listAvailableDays(input: ListDaysInput): string[] {
       date,
       hours: input.hours,
       durationMinutes: input.durationMinutes,
+      ...(input.cleanupMinutes !== undefined
+        ? { cleanupMinutes: input.cleanupMinutes }
+        : {}),
       appointments: input.appointments,
       ...(input.closedDates !== undefined ? { closedDates: input.closedDates } : {}),
       now: input.from,
@@ -199,6 +206,7 @@ type StaffSlotsInput = {
   date: string;
   hours: SlotHour[];
   durationMinutes: number;
+  cleanupMinutes?: number;
   staffIds: string[];
   appointments: StaffBoundAppointment[];
   closedDates?: string[];
@@ -214,6 +222,9 @@ function slotsForOneStaff(
     date: input.date,
     hours: input.hours,
     durationMinutes: input.durationMinutes,
+    ...(input.cleanupMinutes !== undefined
+      ? { cleanupMinutes: input.cleanupMinutes }
+      : {}),
     appointments: input.appointments.filter(
       (appointment) => appointment.staffId === staffId,
     ),
@@ -260,6 +271,9 @@ export function listAvailableDaysForStaff(
       date,
       hours: input.hours,
       durationMinutes: input.durationMinutes,
+      ...(input.cleanupMinutes !== undefined
+        ? { cleanupMinutes: input.cleanupMinutes }
+        : {}),
       staffIds: input.staffIds,
       appointments: input.appointments,
       ...(input.closedDates !== undefined ? { closedDates: input.closedDates } : {}),

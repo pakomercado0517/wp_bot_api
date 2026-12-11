@@ -94,6 +94,10 @@ function parseChoiceIndex(normalized: string, max: number): number | null {
   return value - 1;
 }
 
+function occupiedMinutes(input: RouteInput, durationMinutes: number): number {
+  return durationMinutes + (input.business.cleanupMinutes ?? 0);
+}
+
 function clearBookingContext(_context: FlowContext): FlowContext {
   return {};
 }
@@ -813,7 +817,7 @@ function handleBookConfirm(input: RouteInput, normalized: string): RouteResult {
   }
 
   const endsAt = DateTime.fromISO(startsAt, { zone: 'utc' })
-    .plus({ minutes: durationMinutes })
+    .plus({ minutes: occupiedMinutes(input, durationMinutes) })
     .toUTC()
     .toISO()!;
 
@@ -1364,7 +1368,7 @@ function handleRescheduleConfirm(input: RouteInput, normalized: string): RouteRe
   }
 
   const endsAt = DateTime.fromISO(startsAt, { zone: 'utc' })
-    .plus({ minutes: durationMinutes })
+    .plus({ minutes: occupiedMinutes(input, durationMinutes) })
     .toUTC()
     .toISO();
   if (endsAt === null) {

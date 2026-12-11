@@ -28,16 +28,16 @@ Si el dueño escribe desde el teléfono vinculado, el chat pasa a `HUMAN_HANDLIN
 
 ## 3. Comida, festivo y minutos entre citas
 
-La comida semanal y el día festivo ya cierran huecos sin reescribir la apertura y el cierre. Faltan los minutos de limpieza.
+La comida semanal y el día festivo ya cierran huecos sin reescribir la apertura y el cierre. El negocio guarda un margen de limpieza, en minutos, y la cita ocupa el servicio más ese margen.
 
 - [x] Hora de comida opcional por día (`breakStartsAt`, `breakEndsAt`), para todo el personal
 - [x] Día festivo por fecha (`POST` y `DELETE /api/closures`), sin tocar el horario semanal
-- [ ] Un margen de limpieza, en minutos, en el negocio (por ejemplo 10). El mismo para todos los servicios
-- [ ] Al armar huecos, el siguiente turno no empieza hasta que pase el servicio más ese margen. Una cita que termina a las 10:30 con 10 minutos de limpieza no ofrece las 10:30
-- [ ] El margen no se muestra como parte de la duración del servicio en el menú. La cita en la base sigue ocupando solo el tiempo del servicio más el margen, para que otro cliente no lo pise
-- [ ] `GET` y `PATCH /api/business` leen y guardan el número. `0` es el comportamiento de hoy
-- [ ] Brief en `frontend/docs/draft/` para que el panel muestre el campo junto al horario
-- [ ] Prueba: con 10 minutos, el hueco que arranca al terminar el servicio no sale; con 0, sí
+- [x] Un margen de limpieza, en minutos, en el negocio (por ejemplo 10). El mismo para todos los servicios
+- [x] Al armar huecos, el siguiente turno no empieza hasta que pase el servicio más ese margen. Una cita que termina a las 10:30 con 10 minutos de limpieza no ofrece las 10:30
+- [x] El margen no se muestra como parte de la duración del servicio en el menú. La cita en la base sigue ocupando solo el tiempo del servicio más el margen, para que otro cliente no lo pise
+- [x] `GET` y `PATCH /api/business` leen y guardan el número. `0` es el comportamiento de hoy
+- [x] Brief en `frontend/docs/draft/` para que el panel muestre el campo junto al horario
+- [x] Prueba: con 10 minutos, el hueco que arranca al terminar el servicio no sale; con 0, sí
 
 ## 4. Cancelar y reagendar por el cliente
 

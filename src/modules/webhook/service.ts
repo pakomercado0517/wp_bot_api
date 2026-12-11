@@ -300,6 +300,7 @@ function buildBookingOptions(input: {
   staff: BotStaffInfo[];
   appointments: StaffBoundAppointment[];
   closedDates: string[];
+  cleanupMinutes: number;
   now: DateTime;
 }): BookingOptions | undefined {
   if (!needsBookingData(input.step)) {
@@ -326,6 +327,7 @@ function buildBookingOptions(input: {
     staffIds,
     appointments: input.appointments,
     closedDates: input.closedDates,
+    cleanupMinutes: input.cleanupMinutes,
     from: input.now,
     dayCount: 7,
     now: input.now,
@@ -377,6 +379,7 @@ function buildBookingOptions(input: {
       date,
       hours: input.hours,
       durationMinutes,
+      cleanupMinutes: input.cleanupMinutes,
       staffIds,
       appointments: input.appointments,
       closedDates: input.closedDates,
@@ -395,6 +398,7 @@ function buildBookingOptions(input: {
     date: selectedDate,
     hours: input.hours,
     durationMinutes,
+    cleanupMinutes: input.cleanupMinutes,
     staffIds,
     appointments: input.appointments,
     closedDates: input.closedDates,
@@ -583,6 +587,7 @@ async function processInboundMessage(
       mapsUrl: true,
       paymentMethods: true,
       handoffTimeoutMinutes: true,
+      cleanupMinutes: true,
       hours: {
         select: {
           weekday: true,
@@ -863,6 +868,7 @@ async function processInboundMessage(
       staff,
       appointments,
       closedDates,
+      cleanupMinutes: business.cleanupMinutes,
       now,
     });
   }
@@ -880,6 +886,7 @@ async function processInboundMessage(
       address: business.address,
       mapsUrl: business.mapsUrl,
       paymentMethods: business.paymentMethods,
+      cleanupMinutes: business.cleanupMinutes,
       hours: business.hours,
       closures,
     },
@@ -1017,6 +1024,7 @@ async function processInboundMessage(
             date: selectedDate,
             hours: business.hours,
             durationMinutes,
+            cleanupMinutes: business.cleanupMinutes,
             staffIds: conflictStaffIds,
             appointments,
             closedDates,
@@ -1122,6 +1130,7 @@ async function processInboundMessage(
           date: selectedDate,
           hours: business.hours,
           durationMinutes,
+          cleanupMinutes: business.cleanupMinutes,
           staffIds: conflictStaffIds,
           appointments,
           closedDates,

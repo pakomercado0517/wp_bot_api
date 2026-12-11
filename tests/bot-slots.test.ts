@@ -48,6 +48,44 @@ describe('listAvailableSlots', () => {
     expect(labels).toContain('11:30');
   });
 
+  it('hides the slot that starts when the service ends if cleanup is stored on the appointment', () => {
+    const bookedStart = DateTime.fromISO('2025-03-10T16:00:00Z');
+
+    const withCleanup = listAvailableSlots({
+      timezone,
+      date: '2025-03-10',
+      hours: [{ weekday: 1, opensAt: '10:00', closesAt: '12:00' }],
+      durationMinutes: 30,
+      cleanupMinutes: 10,
+      appointments: [
+        {
+          startsAt: bookedStart.toJSDate(),
+          endsAt: bookedStart.plus({ minutes: 40 }).toJSDate(),
+        },
+      ],
+      now: DateTime.fromISO('2025-03-01T12:00:00Z'),
+    });
+    const cleanupLabels = withCleanup.map((slot) => slot.label);
+    expect(cleanupLabels).not.toContain('10:30');
+    expect(cleanupLabels).toContain('11:00');
+
+    const withoutCleanup = listAvailableSlots({
+      timezone,
+      date: '2025-03-10',
+      hours: [{ weekday: 1, opensAt: '10:00', closesAt: '12:00' }],
+      durationMinutes: 30,
+      cleanupMinutes: 0,
+      appointments: [
+        {
+          startsAt: bookedStart.toJSDate(),
+          endsAt: bookedStart.plus({ minutes: 30 }).toJSDate(),
+        },
+      ],
+      now: DateTime.fromISO('2025-03-01T12:00:00Z'),
+    });
+    expect(withoutCleanup.map((slot) => slot.label)).toContain('10:30');
+  });
+
   it('drops a slot that does not fit before closing', () => {
     const slots = listAvailableSlots({
       timezone,
