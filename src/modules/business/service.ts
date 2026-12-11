@@ -91,6 +91,9 @@ export async function updateBusinessService(
         ...(input.paymentMethods !== undefined
           ? { paymentMethods: input.paymentMethods }
           : {}),
+        ...(input.handoffTimeoutMinutes !== undefined
+          ? { handoffTimeoutMinutes: input.handoffTimeoutMinutes }
+          : {}),
       },
       select: businessSelect,
     });

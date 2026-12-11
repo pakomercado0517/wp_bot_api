@@ -65,6 +65,12 @@ export const updateBusinessSchema = z
       .optional()
       .transform((val) => (val === null ? '' : val)),
     paymentMethods: z.string().min(1).optional(),
+    handoffTimeoutMinutes: z
+      .number()
+      .int()
+      .min(30, 'El plazo debe estar entre 30 y 60 minutos')
+      .max(60, 'El plazo debe estar entre 30 y 60 minutos')
+      .optional(),
     hours: z
       .array(businessHourSchema)
       .superRefine((hours, ctx) => {
@@ -89,6 +95,7 @@ export const updateBusinessSchema = z
       value.address !== undefined ||
       value.mapsUrl !== undefined ||
       value.paymentMethods !== undefined ||
+      value.handoffTimeoutMinutes !== undefined ||
       value.hours !== undefined,
     { message: 'Debes enviar al menos un campo para actualizar' },
   );

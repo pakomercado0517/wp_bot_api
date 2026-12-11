@@ -69,7 +69,7 @@ model Business {
   address               String
   mapsUrl               String   @map("maps_url")
   paymentMethods        String   @map("payment_methods")
-  handoffTimeoutMinutes Int      @default(120) @map("handoff_timeout_minutes")
+  handoffTimeoutMinutes Int      @default(45) @map("handoff_timeout_minutes")
   createdAt             DateTime @default(now()) @map("created_at") @db.Timestamptz
   updatedAt             DateTime @updatedAt @map("updated_at") @db.Timestamptz
 

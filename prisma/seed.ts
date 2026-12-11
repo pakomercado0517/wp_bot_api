@@ -26,7 +26,7 @@ async function main(): Promise<void> {
       address: "Av. Insurgentes Sur 1234, Col. Del Valle, CDMX",
       mapsUrl: "https://maps.google.com/?q=Av.+Insurgentes+Sur+1234+CDMX",
       paymentMethods: "Efectivo, transferencia SPEI y tarjeta en tienda.",
-      handoffTimeoutMinutes: 120,
+      handoffTimeoutMinutes: 45,
       hours: {
         create: [
           {

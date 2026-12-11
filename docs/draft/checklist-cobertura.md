@@ -17,14 +17,14 @@ Un barrido periódico, fuera del webhook, avisa por WhatsApp unas 24 h y unas 2 
 
 ## 2. Pausa automática cuando responde una persona
 
-Si el dueño escribe desde el teléfono vinculado, el chat pasa a `HUMAN_HANDLING` y el bot calla. Tomar o devolver el chat desde el panel también existe. El plazo es 120 minutos, no se puede cambiar desde el panel, y solo se revisa cuando el cliente vuelve a escribir.
+Si el dueño escribe desde el teléfono vinculado, el chat pasa a `HUMAN_HANDLING` y el bot calla. Tomar o devolver el chat desde el panel también existe. El plazo default es 45 minutos, se puede cambiar entre 30 y 60 en `PATCH /api/business`, y un barrido lo devuelve al bot al cumplirse aunque el cliente no escriba.
 
 - [x] Mensaje `fromMe`: guardarlo como humano y pausar ese chat
 - [x] Botón del panel para tomar y devolver el chat
-- [ ] Bajar el plazo a un valor entre 30 y 60 minutos (hoy el default es 120) y permitir cambiarlo en `PATCH /api/business`
-- [ ] Al cumplirse ese plazo, devolver el chat al bot aunque el cliente no haya escrito todavía
+- [x] Bajar el plazo a un valor entre 30 y 60 minutos (hoy el default es 120) y permitir cambiarlo en `PATCH /api/business`
+- [x] Al cumplirse ese plazo, devolver el chat al bot aunque el cliente no haya escrito todavía
 - [ ] Si más adelante el panel envía el mensaje de la persona, ese envío debe pausar el chat igual que `fromMe`. Hoy el panel no manda WhatsApp
-- [ ] Prueba: un mensaje del dueño silencia al bot; pasado el plazo, el siguiente mensaje del cliente lo vuelve a recibir el bot
+- [x] Prueba: un mensaje del dueño silencia al bot; pasado el plazo, el siguiente mensaje del cliente lo vuelve a recibir el bot
 
 ## 3. Comida, festivo y minutos entre citas
 
