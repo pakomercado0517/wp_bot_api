@@ -198,6 +198,18 @@ function buildFaqText(business: BotBusinessInfo): string {
             }),
         ];
 
+  for (const closure of business.closures ?? []) {
+    const [, month, day] = closure.date.split('-');
+    if (day === undefined || month === undefined) {
+      continue;
+    }
+    const stamp = `${day}/${month}`;
+    const name = closure.label?.trim() ?? '';
+    hourLines.push(
+      name.length > 0 ? `Cerrado: ${stamp} ${name}` : `Cerrado: ${stamp}`,
+    );
+  }
+
   const sections: string[] = [...hourLines];
 
   if (business.address.trim().length > 0) {

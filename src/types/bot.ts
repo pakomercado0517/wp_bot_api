@@ -68,6 +68,7 @@ export type BotBusinessInfo = {
     breakStartsAt?: string | null;
     breakEndsAt?: string | null;
   }>;
+  closures?: Array<{ date: string; label: string | null }>;
 };
 
 export type BotProductInfo = {

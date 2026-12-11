@@ -98,6 +98,34 @@ describe('listAvailableDays', () => {
     expect(days).toEqual(['2025-03-10', '2025-03-11']);
   });
 
+  it('omits a closed date even when that weekday is open', () => {
+    const slots = listAvailableSlots({
+      timezone,
+      date: '2025-03-10',
+      hours: [{ weekday: 1, opensAt: '10:00', closesAt: '12:00' }],
+      durationMinutes: 30,
+      appointments: [],
+      closedDates: ['2025-03-10'],
+      now: DateTime.fromISO('2025-03-01T12:00:00Z'),
+    });
+    expect(slots).toEqual([]);
+
+    const from = DateTime.fromISO('2025-03-10T12:00:00Z');
+    const days = listAvailableDays({
+      timezone,
+      hours: [
+        { weekday: 1, opensAt: '10:00', closesAt: '11:00' },
+        { weekday: 2, opensAt: '10:00', closesAt: '11:00' },
+      ],
+      durationMinutes: 30,
+      appointments: [],
+      closedDates: ['2025-03-10'],
+      from,
+      dayCount: 3,
+    });
+    expect(days).toEqual(['2025-03-11']);
+  });
+
   it('skips the meal break and restarts the afternoon at the break end', () => {
     const slots = listAvailableSlots({
       timezone,

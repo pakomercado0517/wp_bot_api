@@ -17,6 +17,7 @@ import {
   type StaffBoundAppointment,
 } from '../../bot/slots.js';
 import { env } from '../../config/env.js';
+import { isInstantOnClosure, listClosuresInWindow } from '../closures/service.js';
 import { Prisma } from '../../generated/prisma/client.js';
 import { prisma } from '../../lib/prisma.js';
 import { logger } from '../../lib/logger.js';
@@ -310,6 +311,7 @@ function buildBookingOptions(input: {
   products: BotProductInfo[];
   staff: BotStaffInfo[];
   appointments: StaffBoundAppointment[];
+  closedDates: string[];
   now: DateTime;
 }): BookingOptions | undefined {
   if (!needsBookingData(input.step)) {
@@ -335,6 +337,7 @@ function buildBookingOptions(input: {
     hours: input.hours,
     staffIds,
     appointments: input.appointments,
+    closedDates: input.closedDates,
     from: input.now,
     dayCount: 7,
     now: input.now,
@@ -388,6 +391,7 @@ function buildBookingOptions(input: {
       durationMinutes,
       staffIds,
       appointments: input.appointments,
+      closedDates: input.closedDates,
       now: input.now,
     });
     return { availableDays, availableSlots };
@@ -405,6 +409,7 @@ function buildBookingOptions(input: {
     durationMinutes,
     staffIds,
     appointments: input.appointments,
+    closedDates: input.closedDates,
     now: input.now,
   });
 
@@ -649,6 +654,8 @@ async function processInboundMessage(
 
   const now = DateTime.utc();
   const nowJs = now.toJSDate();
+  const closures = await listClosuresInWindow(business.id, business.timezone, now, 7);
+  const closedDates = closures.map((closure) => closure.date);
 
   const persisted = await prisma.$transaction(async (tx) => {
     const customer = await tx.customer.upsert({
@@ -866,6 +873,7 @@ async function processInboundMessage(
       products,
       staff,
       appointments,
+      closedDates,
       now,
     });
   }
@@ -884,6 +892,7 @@ async function processInboundMessage(
       mapsUrl: business.mapsUrl,
       paymentMethods: business.paymentMethods,
       hours: business.hours,
+      closures,
     },
     products,
     staff,
@@ -911,6 +920,9 @@ async function processInboundMessage(
       await prisma.$transaction(async (tx) => {
         const startsAt = DateTime.fromISO(intent.startsAt, { zone: 'utc' }).toJSDate();
         const endsAt = DateTime.fromISO(intent.endsAt, { zone: 'utc' }).toJSDate();
+        if (await isInstantOnClosure(tx, business.id, startsAt, business.timezone)) {
+          throw new SlotTakenError();
+        }
         const assignAny = intent.assignAnyStaff === true;
         if (!assignAny && intent.staffId === undefined) {
           throw new SlotTakenError();
@@ -1018,6 +1030,7 @@ async function processInboundMessage(
             durationMinutes,
             staffIds: conflictStaffIds,
             appointments,
+            closedDates,
             now,
           });
         }
@@ -1115,6 +1128,7 @@ async function processInboundMessage(
           durationMinutes,
           staffIds: conflictStaffIds,
           appointments,
+          closedDates,
           now,
         });
       }

@@ -170,6 +170,8 @@ Ruta inexistente → **404** con `code: "NOT_FOUND"`.
 | `STAFF_NOT_FOUND`          | 404  | Persona de otro negocio o inexistente           |
 | `APPOINTMENT_NOT_FOUND`    | 404  | Cita de otro negocio o inexistente              |
 | `STAFF_IN_USE`             | 409  | Borrar persona con citas asociadas              |
+| `CLOSURE_NOT_FOUND`        | 404  | Día cerrado de otro negocio o inexistente       |
+| `CLOSURE_DATE_TAKEN`       | 409  | Esa fecha ya está cerrada                       |
 | `INTERNAL_ERROR`           | 500  | Error no controlado                             |
 
 **Recomendación:** ramificar la UI por `error.code`, no solo por status HTTP.
@@ -644,6 +646,38 @@ Para próximas citas, el panel puede pedir desde hoy hasta hoy + 30. Para recien
 Sin body. Responde 200 con el ítem del libro y `status: "CANCELLED"`. Si ya estaba cancelada, responde 200 con el mismo cuerpo y no vuelve a escribir. Una cita de otro negocio o un id inexistente responden 404 `APPOINTMENT_NOT_FOUND`.
 
 Cancelar libera ese inicio para una reserva nueva. No se envía mensaje por WhatsApp.
+
+---
+
+### 7.11 Días festivos
+
+Cierra una fecha concreta sin cambiar `hours`. Borrar la fila vuelve a abrir ese día. El cierre vale para todo el personal. Las citas ya agendadas no se cancelan y no se avisa por WhatsApp.
+
+`date` es `YYYY-MM-DD` en la zona del negocio (`GET /api/business` → `timezone`). Solo hoy o una fecha futura.
+
+#### `GET /api/closures` → **200**
+
+Arreglo de cierres desde hoy, ordenado por fecha.
+
+```json
+[
+  { "id": "clx...", "date": "2026-12-25", "label": "Navidad" }
+]
+```
+
+`label` es `string | null`.
+
+#### `POST /api/closures` → **201**
+
+```json
+{ "date": "2026-12-25", "label": "Navidad" }
+```
+
+`label` es opcional. Se recorta; vacío o ausente se guarda como `null` (máximo 80 caracteres). Fecha pasada: `400` `VALIDATION_ERROR`. Fecha ya cerrada: `409` `CLOSURE_DATE_TAKEN`.
+
+#### `DELETE /api/closures/:id` → **204**
+
+Sin body. Otro negocio o id inexistente: `404` `CLOSURE_NOT_FOUND`.
 
 ---
 

@@ -79,6 +79,7 @@ model Business {
   customers       Customer[]
   conversations   Conversation[]
   appointments    Appointment[]
+  closures        BusinessClosure[]
 
   @@map("businesses")
 }
@@ -98,6 +99,20 @@ model BusinessHour {
 
   @@unique([businessId, weekday])
   @@map("business_hours")
+}
+
+model BusinessClosure {
+  id         String   @id @default(cuid())
+  businessId String   @map("business_id")
+  date       DateTime @db.Date
+  label      String?
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt  DateTime @updatedAt @map("updated_at") @db.Timestamptz
+
+  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+
+  @@unique([businessId, date])
+  @@map("business_closures")
 }
 
 model User {

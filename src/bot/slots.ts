@@ -27,6 +27,7 @@ type ListDaysInput = {
   hours: SlotHour[];
   durationMinutes: number;
   appointments: SlotAppointment[];
+  closedDates?: string[];
   from: DateTime;
   dayCount: number;
 };
@@ -37,6 +38,7 @@ type ListSlotsInput = {
   hours: SlotHour[];
   durationMinutes: number;
   appointments: SlotAppointment[];
+  closedDates?: string[];
   now: DateTime;
 };
 
@@ -117,6 +119,10 @@ export function listAvailableSlots(input: ListSlotsInput): AvailableSlot[] {
     return [];
   }
 
+  if ((input.closedDates ?? []).includes(input.date)) {
+    return [];
+  }
+
   const businessHour = hourForWeekday(
     input.hours,
     toSchemaWeekday(day.weekday),
@@ -176,6 +182,7 @@ export function listAvailableDays(input: ListDaysInput): string[] {
       hours: input.hours,
       durationMinutes: input.durationMinutes,
       appointments: input.appointments,
+      ...(input.closedDates !== undefined ? { closedDates: input.closedDates } : {}),
       now: input.from,
     });
 
@@ -194,6 +201,7 @@ type StaffSlotsInput = {
   durationMinutes: number;
   staffIds: string[];
   appointments: StaffBoundAppointment[];
+  closedDates?: string[];
   now: DateTime;
 };
 
@@ -209,6 +217,7 @@ function slotsForOneStaff(
     appointments: input.appointments.filter(
       (appointment) => appointment.staffId === staffId,
     ),
+    ...(input.closedDates !== undefined ? { closedDates: input.closedDates } : {}),
     now: input.now,
   });
 }
@@ -253,6 +262,7 @@ export function listAvailableDaysForStaff(
       durationMinutes: input.durationMinutes,
       staffIds: input.staffIds,
       appointments: input.appointments,
+      ...(input.closedDates !== undefined ? { closedDates: input.closedDates } : {}),
       now: input.from,
     });
 
