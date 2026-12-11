@@ -1,5 +1,6 @@
 import { createApp } from './app.js';
 import { env } from './config/env.js';
+import { startHandoffTimeouts } from './jobs/handoff-timeout.js';
 import { startAppointmentReminders } from './jobs/appointment-reminders.js';
 import { logger } from './lib/logger.js';
 import { prisma } from './lib/prisma.js';
@@ -8,6 +9,7 @@ const SHUTDOWN_TIMEOUT_MS = 10_000;
 
 const app = createApp();
 const stopReminders = startAppointmentReminders();
+const stopHandoffs = startHandoffTimeouts();
 const server = app.listen(env.PORT, () => {
   logger.info({ port: env.PORT, env: env.NODE_ENV }, 'Server started');
 });
@@ -20,6 +22,7 @@ function shutdown(signal: string): void {
   }
   shuttingDown = true;
   stopReminders();
+  stopHandoffs();
   logger.info({ signal }, 'Cerrando el servidor');
 
   const forceExit = setTimeout(() => {

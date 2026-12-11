@@ -111,6 +111,7 @@ describe('register & business endpoints', () => {
     expect(getRes.status).toBe(200);
     const initial = getRes.body as BusinessSettings;
     expect(initial.timezone).toBe('America/Mexico_City');
+    expect(initial.handoffTimeoutMinutes).toBe(45);
     expect(initial.evolutionInstanceName).toMatch(/^barberia-centro-[0-9a-f]{4}$/);
     expect(initial.hours).toEqual([]);
 
@@ -134,6 +135,32 @@ describe('register & business endpoints', () => {
     expect(updated.timezone).toBe('America/Monterrey');
     expect(updated.address).toBe('');
     expect(updated.mapsUrl).toBe('');
+
+    const timeoutRes = await request(app)
+      .patch('/api/business')
+      .set('Authorization', `Bearer ${auth.accessToken}`)
+      .send({ handoffTimeoutMinutes: 45 });
+
+    expect(timeoutRes.status).toBe(200);
+    expect((timeoutRes.body as BusinessSettings).handoffTimeoutMinutes).toBe(45);
+
+    const tooLow = await request(app)
+      .patch('/api/business')
+      .set('Authorization', `Bearer ${auth.accessToken}`)
+      .send({ handoffTimeoutMinutes: 29 });
+    expect(tooLow.status).toBe(400);
+    expect((tooLow.body as { error: { code: string } }).error.code).toBe(
+      'VALIDATION_ERROR',
+    );
+
+    const tooHigh = await request(app)
+      .patch('/api/business')
+      .set('Authorization', `Bearer ${auth.accessToken}`)
+      .send({ handoffTimeoutMinutes: 61 });
+    expect(tooHigh.status).toBe(400);
+    expect((tooHigh.body as { error: { code: string } }).error.code).toBe(
+      'VALIDATION_ERROR',
+    );
   });
 
   it('supports refresh token rotation, logout, email verification and password reset', async () => {

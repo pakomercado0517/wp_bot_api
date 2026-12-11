@@ -395,7 +395,7 @@ Devuelve el chat a `BOT_HANDLING` (no resetea `flowStep`).
 
 Sin body.
 
-**Nota:** si el cliente eligió “hablar con una persona” en WhatsApp, el chat ya queda en `HUMAN_HANDLING`. Desde el panel se usa `return` para reactivar el bot en ese chat. El timeout automático de handoff (default 2 h) también puede devolverlo al bot al llegar un mensaje nuevo.
+**Nota:** si el cliente eligió “hablar con una persona” en WhatsApp, el chat ya queda en `HUMAN_HANDLING`. Desde el panel se usa `return` para reactivar el bot en ese chat. El plazo del negocio (default 45 minutos, entre 30 y 60) también lo devuelve a `BOT_HANDLING` al cumplirse, aunque el cliente no escriba. Si el cliente escribe después de ese plazo y el barrido aún no corrió, el webhook hace lo mismo.
 
 ---
 
@@ -416,7 +416,7 @@ Settings + horarios del negocio del usuario. Justo después de `/register`, `hou
   "address": "Av. Insurgentes Sur 1234...",
   "mapsUrl": "https://maps.google.com/...",
   "paymentMethods": "Efectivo, transferencia SPEI...",
-  "handoffTimeoutMinutes": 120,
+  "handoffTimeoutMinutes": 45,
   "hours": [
     {
       "id": "clx...",
@@ -432,8 +432,9 @@ Settings + horarios del negocio del usuario. Justo después de `/register`, `hou
 
 #### `PATCH /api/business` → **200**
 
-Actualización parcial. Hay que enviar **al menos un** campo (`timezone`, `welcomeMessage`, `address`, `mapsUrl`, `paymentMethods` o `hours`). Response: mismo shape que `GET`.
+Actualización parcial. Hay que enviar **al menos un** campo (`timezone`, `welcomeMessage`, `address`, `mapsUrl`, `paymentMethods`, `handoffTimeoutMinutes` o `hours`). Response: mismo shape que `GET`.
 Para limpiar `address` o `mapsUrl`, puedes enviar `null` o `""` (se normalizan a `""`).
+`handoffTimeoutMinutes` es un entero entre 30 y 60.
 
 **Body (ejemplos)**
 
@@ -442,7 +443,8 @@ Para limpiar `address` o `mapsUrl`, puedes enviar `null` o `""` (se normalizan a
   "welcomeMessage": "Bienvenido a la barbería.",
   "address": "Nueva dirección",
   "mapsUrl": "https://maps.google.com/?q=...",
-  "paymentMethods": "Efectivo y SPEI"
+  "paymentMethods": "Efectivo y SPEI",
+  "handoffTimeoutMinutes": 45
 }
 ```
 

@@ -24,6 +24,7 @@ import { logger } from '../../lib/logger.js';
 import { evolutionMessenger } from '../../lib/whatsapp/evolution-client.js';
 import { metaMessenger } from '../../lib/whatsapp/meta-client.js';
 import { AppError } from '../../middleware/error-handler.js';
+import { isHandoffTimedOut } from '../conversations/handoff-timeout.js';
 import {
   cancelCustomerAppointment,
   confirmCustomerAppointment,
@@ -165,22 +166,6 @@ function toFlowContext(partial: {
     next.offeredAppointmentIds = partial.offeredAppointmentIds;
   }
   return next;
-}
-
-function isHandoffTimedOut(
-  previousLastMessageAt: Date | null,
-  timeoutMinutes: number,
-  now: DateTime,
-): boolean {
-  if (previousLastMessageAt === null) {
-    return false;
-  }
-
-  const deadline = DateTime.fromJSDate(previousLastMessageAt, { zone: 'utc' })
-    .plus({ minutes: timeoutMinutes })
-    .toUTC();
-
-  return deadline < now;
 }
 
 function normalizeChoice(text: string): string {

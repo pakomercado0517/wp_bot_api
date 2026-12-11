@@ -177,7 +177,10 @@ export async function takeHandoffService(
 
   const updated = await prisma.conversation.update({
     where: { id: conversationId },
-    data: { handoffStatus: 'HUMAN_HANDLING' },
+    data: {
+      handoffStatus: 'HUMAN_HANDLING',
+      lastMessageAt: DateTime.utc().toJSDate(),
+    },
     select: handoffSelect,
   });
 
