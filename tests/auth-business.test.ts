@@ -111,6 +111,7 @@ describe('register & business endpoints', () => {
     expect(getRes.status).toBe(200);
     const initial = getRes.body as BusinessSettings;
     expect(initial.timezone).toBe('America/Mexico_City');
+    expect(initial.isBotActive).toBe(false);
     expect(initial.handoffTimeoutMinutes).toBe(45);
     expect(initial.evolutionInstanceName).toMatch(/^barberia-centro-[0-9a-f]{4}$/);
     expect(initial.hours).toEqual([]);

@@ -64,7 +64,7 @@ model Business {
   timezone              String
   evolutionInstanceName String   @unique @map("evolution_instance_name")
   whatsappPhoneNumberId String?  @unique @map("whatsapp_phone_number_id")
-  isBotActive           Boolean  @default(true) @map("is_bot_active")
+  isBotActive           Boolean  @default(false) @map("is_bot_active")
   welcomeMessage        String   @map("welcome_message")
   address               String
   mapsUrl               String   @map("maps_url")

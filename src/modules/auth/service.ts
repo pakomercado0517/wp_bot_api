@@ -147,6 +147,7 @@ export async function registerService(
         data: {
           name: input.businessName,
           timezone: input.timezone,
+          isBotActive: false,
           evolutionInstanceName:
             input.evolutionInstanceName ??
             generateEvolutionInstanceName(input.businessName),
