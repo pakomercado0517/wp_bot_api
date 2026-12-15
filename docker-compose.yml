@@ -86,3 +86,6 @@ volumes:
   postgres_data:
   redis_data:
   evolution_instances:
+
+OPERATOR_ACCESS_KEY: ${OPERATOR_ACCESS_KEY:?OPERATOR_ACCESS_KEY is required}
+WHATSAPP_PROVIDER: evolution
