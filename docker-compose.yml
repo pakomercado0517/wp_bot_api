@@ -56,6 +56,8 @@ services:
       CACHE_REDIS_PREFIX_KEY: evolution
       CACHE_REDIS_SAVE_INSTANCES: "false"
       CACHE_LOCAL_ENABLED: "false"
+      OPERATOR_ACCESS_KEY: ${OPERATOR_ACCESS_KEY:?OPERATOR_ACCESS_KEY is required}
+      WHATSAPP_PROVIDER: evolution
 
   api:
     build: .
@@ -86,6 +88,3 @@ volumes:
   postgres_data:
   redis_data:
   evolution_instances:
-
-OPERATOR_ACCESS_KEY: ${OPERATOR_ACCESS_KEY:?OPERATOR_ACCESS_KEY is required}
-WHATSAPP_PROVIDER: evolution
