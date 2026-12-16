@@ -71,6 +71,11 @@ export type NormalizedInboundMessage = {
   /** Evolution: nombre de instancia. Meta: phone_number_id. */
   instanceName: string;
   phone: string;
+  /**
+   * JID al que hay que contestar cuando el chat usa `@lid`.
+   * Vacío si el webhook solo trae el número.
+   */
+  replyJid: string | undefined;
   text: string;
   whatsappMessageId: string;
   fromMe: boolean;
@@ -128,6 +133,41 @@ export function digitsOnly(value: string): string {
   return value.replace(/\D/g, '');
 }
 
+function bareChatJid(jid: string): string | undefined {
+  const at = jid.lastIndexOf('@');
+  if (at <= 0) {
+    return undefined;
+  }
+  const server = jid.slice(at + 1);
+  const user = jid.slice(0, at).split(':')[0] ?? '';
+  if (user.length === 0 || server.length === 0) {
+    return undefined;
+  }
+  return `${user}@${server}`;
+}
+
+function chatAddress(remoteJid: string, remoteJidAlt: string | undefined): {
+  phone: string;
+  replyJid: string | undefined;
+} | null {
+  const bare = [remoteJid, remoteJidAlt]
+    .filter((value): value is string => typeof value === 'string' && value.length > 0)
+    .map((value) => bareChatJid(value))
+    .filter((value): value is string => value !== undefined);
+
+  const lid = bare.find((jid) => jid.endsWith('@lid'));
+  const phoneJid = bare.find((jid) => jid.endsWith('@s.whatsapp.net'));
+  const phoneSource = phoneJid ?? lid;
+  if (phoneSource === undefined) {
+    return null;
+  }
+  const phone = digitsOnly(phoneSource.split('@')[0] ?? '');
+  if (phone.length === 0) {
+    return null;
+  }
+  return { phone, replyJid: lid };
+}
+
 function extractText(message: {
   conversation?: string;
   extendedTextMessage?: { text?: string };
@@ -160,6 +200,7 @@ export function normalizeEvolutionMessage(
 
   const messageKey = key as {
     remoteJid?: string;
+    remoteJidAlt?: string;
     fromMe?: boolean;
     id?: string;
   };
@@ -169,7 +210,12 @@ export function normalizeEvolutionMessage(
     return null;
   }
 
-  if (remoteJid.endsWith('@g.us')) {
+  if (remoteJid.endsWith('@g.us') || messageKey.remoteJidAlt?.endsWith('@g.us') === true) {
+    return null;
+  }
+
+  const address = chatAddress(remoteJid, messageKey.remoteJidAlt);
+  if (address === null) {
     return null;
   }
 
@@ -185,17 +231,13 @@ export function normalizeEvolutionMessage(
     return null;
   }
 
-  const phone = digitsOnly(remoteJid.split('@')[0] ?? '');
-  if (!phone) {
-    return null;
-  }
-
   const contactName =
     'pushName' in data && typeof data.pushName === 'string' ? data.pushName : undefined;
 
   return {
     instanceName: body.instance,
-    phone,
+    phone: address.phone,
+    replyJid: address.replyJid,
     text,
     whatsappMessageId,
     fromMe: messageKey.fromMe === true,
@@ -330,6 +372,7 @@ export function normalizeMetaMessages(body: MetaWebhookBody): NormalizedInboundM
         inbound.push({
           instanceName: phoneNumberId,
           phone,
+          replyJid: undefined,
           text,
           whatsappMessageId,
           fromMe: false,

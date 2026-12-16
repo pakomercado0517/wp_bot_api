@@ -1241,34 +1241,14 @@ async function processInboundMessage(
   }
 
   try {
-    if (env.WHATSAPP_PROVIDER === 'evolution') {
-      const delayMs = typingDelayMs();
-      try {
-        await evolutionMessenger.showTyping({
-          instanceName: business.evolutionInstanceName,
-          phone: inbound.phone,
-          delayMs,
-        });
-      } catch (err) {
-        logger.warn(
-          {
-            err,
-            businessId: business.id,
-            messageId: inbound.whatsappMessageId,
-            delayMs,
-          },
-          'No se pudo mostrar escribiendo',
-        );
-      }
-    }
-
     const messenger =
       env.WHATSAPP_PROVIDER === 'meta' ? metaMessenger : evolutionMessenger;
     const sent = await messenger.sendText({
       instanceName: business.evolutionInstanceName,
       phoneNumberId: business.whatsappPhoneNumberId,
-      phone: inbound.phone,
+      phone: inbound.replyJid ?? inbound.phone,
       text: replyText,
+      ...(env.WHATSAPP_PROVIDER === 'evolution' ? { delayMs: typingDelayMs() } : {}),
     });
 
     await prisma.$transaction(async (tx) => {
