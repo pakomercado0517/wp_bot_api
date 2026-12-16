@@ -17,24 +17,17 @@ export type WhatsappConnectionResponse = {
 export type SendTextInput = {
   instanceName: string;
   phoneNumberId: string | null;
+  /** Teléfono en dígitos, o un JID (`…@lid`) cuando el chat ya no usa el número. */
   phone: string;
   text: string;
+  /** Evolution espera este tiempo en `composing` y después envía el texto. */
+  delayMs?: number;
 };
 
 export type SendTextResult = {
   whatsappMessageId: string;
 };
 
-export type ShowTypingInput = {
-  instanceName: string;
-  phone: string;
-  delayMs: number;
-};
-
 export type WhatsappMessenger = {
   sendText(input: SendTextInput): Promise<SendTextResult>;
-};
-
-export type EvolutionMessenger = WhatsappMessenger & {
-  showTyping(input: ShowTypingInput): Promise<void>;
 };
