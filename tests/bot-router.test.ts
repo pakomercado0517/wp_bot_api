@@ -12,6 +12,7 @@ const baseInput: RouteInput = {
     name: 'Barbería Demo',
     timezone: 'America/Mexico_City',
     welcomeMessage: '¡Hola! Bienvenido a Barbería Demo.',
+    bookingConfirmationNote: '',
     address: 'Av. Insurgentes Sur 1234, CDMX',
     mapsUrl: 'https://maps.google.com/?q=demo',
     paymentMethods: 'Efectivo y transferencia',
@@ -68,7 +69,8 @@ describe('routeMessage', () => {
   it('shows the menu on greeting', () => {
     const result = routeMessage({ ...baseInput, text: 'hola' });
     expect(result.step).toBe('MENU');
-    expect(result.reply).toContain('¡Hola! 👋 Bienvenido a *Barbería Demo*');
+    expect(result.reply).toContain('¡Hola! Bienvenido a Barbería Demo.');
+    expect(result.reply).toContain('Por ahora responde solo con un número.');
     expect(result.reply).toContain('1️⃣ Agendar cita');
     expect(result.reply).toContain('2️⃣ Ver catálogo y precios');
     expect(result.reply).toContain('4️⃣ Hablar con una persona');
@@ -102,21 +104,20 @@ describe('routeMessage', () => {
   it('opens the catalog with option 2', () => {
     const result = routeMessage({ ...baseInput, text: '2' });
     expect(result.step).toBe('CATALOG');
-    expect(result.reply).toContain('Nuestros servicios');
-    expect(result.reply).toContain('Corte clásico');
-    expect(result.reply).toContain('250.00');
-    expect(result.reply).toContain('↳ Con lavado');
-    expect(result.reply).toContain('Barba');
-    expect(result.reply).toContain('Responde 1️⃣ para agendar cita');
+    expect(result.reply).toContain('Escribe el número del que quieras ver el detalle');
+    expect(result.reply).toContain('1️⃣ Corte clásico — 30 min — $250');
+    expect(result.reply).toContain('2️⃣ Barba — 20 min — $180');
+    expect(result.reply).not.toContain('Con lavado');
   });
 
   it('returns FAQ with hours, address, maps and payments', () => {
     const result = routeMessage({ ...baseInput, text: '3' });
     expect(result.step).toBe('MENU');
-    expect(result.reply).toContain('Lunes: 10:00 – 19:00');
+    expect(result.reply).toContain('Lun 10:00–19:00');
+    expect(result.reply).toContain('Vie 10:00–20:00');
     expect(result.reply).toContain('Av. Insurgentes Sur 1234, CDMX');
     expect(result.reply).toContain('https://maps.google.com/?q=demo');
-    expect(result.reply).toContain('Efectivo y transferencia');
+    expect(result.reply).toContain('Pagos: Efectivo y transferencia');
   });
 
   it('shows a split schedule when the day has a meal break', () => {
@@ -136,7 +137,7 @@ describe('routeMessage', () => {
         ],
       },
     });
-    expect(result.reply).toContain('Lunes: 10:00 – 14:00 y 16:00 – 19:00');
+    expect(result.reply).toContain('Lun 10:00–19:00 (comida 14:00–16:00)');
   });
 
   it('lists a closed date in the FAQ', () => {
@@ -148,7 +149,7 @@ describe('routeMessage', () => {
         closures: [{ date: '2026-12-25', label: 'Navidad' }],
       },
     });
-    expect(result.reply).toContain('Cerrado: 25/12 Navidad');
+    expect(result.reply).toContain('Cierres: 25/12 Navidad');
   });
 
   it('hands off to a human with option 4', () => {
@@ -168,29 +169,98 @@ describe('routeMessage', () => {
     expect(result.reply).toContain('1️⃣ Agendar cita');
   });
 
-  it('starts booking with option 1 from CATALOG', () => {
+  it('opens the service card from the catalog', () => {
     const result = routeMessage({
       ...baseInput,
       step: 'CATALOG',
       text: '1',
     });
-    expect(result.step).toBe('BOOK_SERVICE');
-    expect(result.reply).toContain('elige un servicio');
-    expect(result.context).toEqual({});
+    expect(result.step).toBe('CATALOG_DETAIL');
+    expect(result.reply).toContain('*Corte clásico*');
+    expect(result.reply).toContain('Con lavado');
+    expect(result.reply).toContain('¿Lo reservamos?');
+    expect(result.reply).toContain('1️⃣ Reservar *Corte clásico*');
+    expect(result.context.productServiceId).toBe('svc-corte');
   });
 
-  it('repeats the menu on invalid MENU input', () => {
+  it('shows a fallback when the service has no description', () => {
+    const result = routeMessage({
+      ...baseInput,
+      step: 'CATALOG',
+      text: '2',
+    });
+    expect(result.step).toBe('CATALOG_DETAIL');
+    expect(result.reply).toContain('no tiene más detalle');
+  });
+
+  it('books the service shown on the card', () => {
+    const result = routeMessage({
+      ...baseInput,
+      step: 'CATALOG_DETAIL',
+      context: {
+        productServiceId: 'svc-barba',
+        productName: 'Barba',
+        durationMinutes: 20,
+      },
+      text: '1',
+      booking: {
+        availableDays: bookingFixture.availableDays,
+        availableSlots: [],
+      },
+    });
+    expect(result.step).toBe('BOOK_DATE');
+    expect(result.context.productServiceId).toBe('svc-barba');
+    expect(result.reply).toContain('Barba');
+    expect(result.reply).toContain('elige un día');
+    expect(result.context.productServiceId).toBe('svc-barba');
+  });
+
+  it('keeps the catalog service when several people can attend', () => {
+    const result = routeMessage({
+      ...baseInput,
+      staff: [
+        { id: 'staff-a', name: 'Luis' },
+        { id: 'staff-b', name: 'Ana' },
+      ],
+      step: 'CATALOG_DETAIL',
+      context: {
+        productServiceId: 'svc-corte',
+        productName: 'Corte clásico',
+        durationMinutes: 30,
+      },
+      text: '1',
+    });
+    expect(result.step).toBe('BOOK_STAFF');
+    expect(result.context.productServiceId).toBe('svc-corte');
+    expect(result.reply).toContain('Reservar *Corte clásico* — ¿con quién?');
+    expect(result.reply).toContain('1️⃣ *Luis*');
+    expect(result.reply).not.toContain('elige un servicio');
+  });
+
+  it('returns to the catalog list from the service card', () => {
+    const result = routeMessage({
+      ...baseInput,
+      step: 'CATALOG_DETAIL',
+      context: { productServiceId: 'svc-corte', productName: 'Corte clásico' },
+      text: '2',
+    });
+    expect(result.step).toBe('CATALOG');
+    expect(result.context).toEqual({});
+    expect(result.reply).toContain('1️⃣ Corte clásico — 30 min — $250');
+  });
+
+  it('explains numeric mode without repeating the menu', () => {
     const result = routeMessage({ ...baseInput, text: 'xyz' });
     expect(result.step).toBe('MENU');
-    expect(result.reply).toContain('No reconocí esa opción');
-    expect(result.reply).toContain('1️⃣ Agendar cita');
+    expect(result.reply).toContain('solo uso los números del menú');
+    expect(result.reply).not.toContain('1️⃣ Agendar cita');
   });
 
   it('does not treat a greeting mixed with another request as a greeting', () => {
     const result = routeMessage({ ...baseInput, text: 'hola quiero una cita' });
     expect(result.step).toBe('MENU');
-    expect(result.reply).toContain('No reconocí esa opción');
-    expect(result.reply).toContain('1️⃣ Agendar cita');
+    expect(result.reply).toContain('solo uso los números del menú');
+    expect(result.reply).not.toContain('1️⃣ Agendar cita');
   });
 
   it('stays on the date step when the customer greets mid-booking', () => {
@@ -208,7 +278,7 @@ describe('routeMessage', () => {
       },
     });
     expect(result.step).toBe('BOOK_DATE');
-    expect(result.reply).toContain('No reconocí esa opción');
+    expect(result.reply).toContain('del 1 al 2');
   });
 
   it('happy path: service → day → slot → confirm', () => {
@@ -268,7 +338,71 @@ describe('routeMessage', () => {
     });
     expect(confirm.reply).toContain('quedó agendada');
     expect(confirm.reply).toContain('Dueño Demo');
+    expect(confirm.reply).toContain('si quieres ver las opciones');
+    expect(confirm.reply).not.toContain('1️⃣ Agendar cita');
     expect(confirm.context).toEqual({});
+  });
+
+  it('appends the business note after booking and skips the menu', () => {
+    const result = routeMessage({
+      ...baseInput,
+      business: {
+        ...baseInput.business,
+        bookingConfirmationNote: 'Llega 10 min antes.',
+      },
+      step: 'BOOK_CONFIRM',
+      context: {
+        productServiceId: 'svc-corte',
+        productName: 'Corte clásico',
+        durationMinutes: 30,
+        staffId: 'staff-demo',
+        staffName: 'Dueño Demo',
+        selectedSlotStartsAt: '2025-03-10T16:00:00.000Z',
+      },
+      text: '1',
+    });
+    expect(result.reply).toContain('Llega 10 min antes.');
+    expect(result.reply).toContain('Cuándo:');
+    expect(result.reply).not.toContain('1️⃣ Agendar cita');
+  });
+
+  it('numbers a long slot list and splits morning from afternoon', () => {
+    const labels = [
+      '10:00',
+      '10:30',
+      '11:00',
+      '11:30',
+      '12:00',
+      '12:30',
+      '13:00',
+      '13:30',
+      '14:00',
+      '14:30',
+      '15:00',
+      '15:30',
+    ];
+    const result = routeMessage({
+      ...baseInput,
+      step: 'BOOK_DATE',
+      text: '1',
+      context: {
+        productName: 'Corte clásico',
+        offeredDays: ['2025-03-10'],
+      },
+      booking: {
+        availableDays: ['2025-03-10'],
+        availableSlots: labels.map((label) => ({
+          startsAtUtc: `2025-03-10T${label}:00.000Z`,
+          label,
+        })),
+      },
+    });
+    expect(result.step).toBe('BOOK_SLOT');
+    expect(result.reply).toContain('Mañana');
+    expect(result.reply).toContain('Tarde');
+    expect(result.reply).toContain('1️⃣ 10:00');
+    expect(result.reply).toContain('10. 14:30');
+    expect(result.reply).not.toContain('1️⃣0️⃣');
   });
 
   it('stores cleanup on the booking and keeps the service duration in the menu', () => {

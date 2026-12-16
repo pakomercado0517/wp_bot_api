@@ -17,17 +17,22 @@ import {
   HINT_BACK_HOME,
   HINT_BACK_STEP,
   HINT_CANCEL_ONLY,
-  HINT_CATALOG_CTA,
   HINT_PICK_DAY,
   HINT_PICK_DAY_BACK,
   HINT_PICK_NUMBER,
   HINT_PICK_NUMBER_BACK,
   HINT_PICK_SERVICE,
+  HINT_SEE_OPTIONS,
+  MENU_FREE_TEXT,
+  NUMERIC_MODE_LINE,
   bold,
   escapeWa,
+  formatMoney,
+  invalidRange,
   italic,
   lines,
   optionEmoji,
+  optionLabel,
   title,
 } from './format.js';
 
@@ -42,6 +47,10 @@ const WEEKDAY_LABELS = [
   'Viernes',
   'Sábado',
 ] as const;
+
+const WEEKDAY_SHORT = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'] as const;
+
+const PAYMENT_LINE_MAX = 80;
 
 const GREETINGS = new Set([
   'hola',
@@ -139,18 +148,53 @@ function confirmWithWhom(input: RouteInput): string {
 }
 
 function buildMenuText(business: BotBusinessInfo): string {
+  const greeting = business.welcomeMessage.trim();
+  const hello =
+    greeting.length > 0
+      ? escapeWa(greeting)
+      : `Hola. Bienvenido a ${bold(business.name)}`;
+
   return lines(
-    `¡Hola! 👋 Bienvenido a ${bold(business.name)}`,
-    '¿En qué te podemos ayudar hoy? Responde con el número de tu opción:',
+    hello,
+    NUMERIC_MODE_LINE,
     '',
-    `${optionEmoji(1)} Agendar cita 📅`,
-    `${optionEmoji(2)} Ver catálogo y precios 📋`,
-    `${optionEmoji(3)} Horario y ubicación 📍`,
-    `${optionEmoji(4)} Hablar con una persona 💬`,
-    `${optionEmoji(5)} Mis citas`,
+    `${optionLabel(1)} Agendar cita`,
+    `${optionLabel(2)} Ver catálogo y precios`,
+    `${optionLabel(3)} Horario y ubicación`,
+    `${optionLabel(4)} Hablar con una persona`,
+    `${optionLabel(5)} Mis citas`,
     '',
     HINT_BACK_HERE,
   );
+}
+
+function withMenuHint(message: string): string {
+  return lines(message, '', HINT_SEE_OPTIONS);
+}
+
+function confirmationReply(
+  input: RouteInput,
+  productName: string,
+  when: string,
+  withWhom: string,
+): string {
+  const note = input.business.bookingConfirmationNote.trim();
+  return lines(
+    'Listo. Tu cita quedó agendada.',
+    '',
+    `Servicio: ${bold(productName)}`,
+    `Con: ${bold(withWhom)}`,
+    `Cuándo: ${when}`,
+    note.length > 0 ? '' : false,
+    note.length > 0 ? escapeWa(note) : false,
+    '',
+    HINT_SEE_OPTIONS,
+  );
+}
+
+function unrecognized(max: number, again?: string): string {
+  const hint = invalidRange(max);
+  return again === undefined ? hint : lines(hint, '', again);
 }
 
 function buildCatalogText(products: BotProductInfo[]): string {
@@ -162,74 +206,152 @@ function buildCatalogText(products: BotProductInfo[]): string {
     );
   }
 
-  const productBlocks = products.flatMap((product, index) => {
-    const heading = `${optionEmoji(index + 1)} ${bold(product.name)} — $${product.price} ${product.currency} ${italic(`(${product.durationMinutes} min)`)}`;
-    if (product.description !== null && product.description.length > 0) {
-      return [heading, `↳ ${escapeWa(product.description)}`, ''];
-    }
-    return [heading, ''];
-  });
-
-  while (productBlocks.length > 0 && productBlocks[productBlocks.length - 1] === '') {
-    productBlocks.pop();
-  }
+  const productLines = products.map(
+    (product, index) =>
+      `${optionLabel(index + 1)} ${escapeWa(product.name)} — ${product.durationMinutes} min — ${formatMoney(product.price)}`,
+  );
 
   return lines(
-    bold('📋 Nuestros servicios:'),
+    'Estos son los servicios. Escribe el número del que quieras ver el detalle.',
     '',
-    ...productBlocks,
-    '',
-    HINT_CATALOG_CTA,
-  );
-}
-
-function buildFaqText(business: BotBusinessInfo): string {
-  const hourLines =
-    business.hours.length === 0
-      ? ['Horario: consulta pendiente.']
-      : [
-          title('Horario'),
-          ...[...business.hours]
-            .sort((a, b) => a.weekday - b.weekday)
-            .map((hour) => {
-              const label = WEEKDAY_LABELS[hour.weekday] ?? `Día ${hour.weekday}`;
-              const breakStartsAt = hour.breakStartsAt ?? null;
-              const breakEndsAt = hour.breakEndsAt ?? null;
-              if (breakStartsAt !== null && breakEndsAt !== null) {
-                return `${label}: ${hour.opensAt} – ${breakStartsAt} y ${breakEndsAt} – ${hour.closesAt}`;
-              }
-              return `${label}: ${hour.opensAt} – ${hour.closesAt}`;
-            }),
-        ];
-
-  for (const closure of business.closures ?? []) {
-    const [, month, day] = closure.date.split('-');
-    if (day === undefined || month === undefined) {
-      continue;
-    }
-    const stamp = `${day}/${month}`;
-    const name = closure.label?.trim() ?? '';
-    hourLines.push(
-      name.length > 0 ? `Cerrado: ${stamp} ${name}` : `Cerrado: ${stamp}`,
-    );
-  }
-
-  const sections: string[] = [...hourLines];
-
-  if (business.address.trim().length > 0) {
-    sections.push('', `${title('Dirección')}\n${escapeWa(business.address)}`);
-  }
-  if (business.mapsUrl.trim().length > 0) {
-    sections.push('', `${title('Mapa')}\n${business.mapsUrl}`);
-  }
-
-  sections.push(
-    '',
-    `${title('Métodos de pago')}\n${escapeWa(business.paymentMethods)}`,
+    ...productLines,
     '',
     HINT_BACK_HOME,
   );
+}
 
+function buildCatalogDetail(product: BotProductInfo): string {
+  const description = product.description?.trim() ?? '';
+  return lines(
+    bold(product.name),
+    `${product.durationMinutes} min · ${formatMoney(product.price)}`,
+    '',
+    description.length > 0
+      ? escapeWa(description)
+      : 'Este servicio no tiene más detalle por ahora.',
+    '',
+    '¿Lo reservamos?',
+    `${optionLabel(1)} Reservar ${bold(product.name)}`,
+    `${optionLabel(2)} Ver los otros servicios`,
+    '',
+    HINT_BACK_HOME,
+  );
+}
+
+function weekdaySpan(weekdays: number[]): string {
+  const labels = weekdays.map((day) => WEEKDAY_SHORT[day] ?? String(day));
+  if (labels.length === 1) {
+    return labels[0]!;
+  }
+  const consecutive = weekdays.every(
+    (day, index) => index === 0 || day === weekdays[index - 1]! + 1,
+  );
+  if (consecutive) {
+    return `${labels[0]}–${labels[labels.length - 1]}`;
+  }
+  return labels.join(', ');
+}
+
+function groupConsecutive(days: number[]): number[][] {
+  const sorted = [...days].sort((a, b) => a - b);
+  const groups: number[][] = [];
+  for (const day of sorted) {
+    const last = groups[groups.length - 1];
+    if (last === undefined || day !== last[last.length - 1]! + 1) {
+      groups.push([day]);
+    } else {
+      last.push(day);
+    }
+  }
+  return groups;
+}
+
+function scheduleKey(hour: BotBusinessInfo['hours'][number]): string {
+  const breakStartsAt = hour.breakStartsAt ?? '';
+  const breakEndsAt = hour.breakEndsAt ?? '';
+  return `${hour.opensAt}|${hour.closesAt}|${breakStartsAt}|${breakEndsAt}`;
+}
+
+function formatHourRange(hour: BotBusinessInfo['hours'][number]): string {
+  const breakStartsAt = hour.breakStartsAt ?? null;
+  const breakEndsAt = hour.breakEndsAt ?? null;
+  if (breakStartsAt !== null && breakEndsAt !== null) {
+    return `${hour.opensAt}–${hour.closesAt} (comida ${breakStartsAt}–${breakEndsAt})`;
+  }
+  return `${hour.opensAt}–${hour.closesAt}`;
+}
+
+function paymentLine(methods: string): string | null {
+  const flat = methods.replace(/\s+/g, ' ').trim();
+  if (flat.length === 0) {
+    return null;
+  }
+  const shown =
+    flat.length <= PAYMENT_LINE_MAX ? flat : `${flat.slice(0, PAYMENT_LINE_MAX - 1)}…`;
+  return `Pagos: ${escapeWa(shown)}`;
+}
+
+function buildFaqText(business: BotBusinessInfo): string {
+  const sections: string[] = [title('Horario')];
+
+  if (business.hours.length === 0) {
+    sections.push('Horario: consulta pendiente.');
+  } else {
+    const sorted = [...business.hours].sort((a, b) => a.weekday - b.weekday);
+    const openGroups: Array<{ hour: (typeof sorted)[number]; weekdays: number[] }> = [];
+    for (const hour of sorted) {
+      const key = scheduleKey(hour);
+      const last = openGroups[openGroups.length - 1];
+      const previous = last?.weekdays[last.weekdays.length - 1];
+      if (
+        last !== undefined &&
+        scheduleKey(last.hour) === key &&
+        previous !== undefined &&
+        hour.weekday === previous + 1
+      ) {
+        last.weekdays.push(hour.weekday);
+      } else {
+        openGroups.push({ hour, weekdays: [hour.weekday] });
+      }
+    }
+
+    for (const group of openGroups) {
+      sections.push(`${weekdaySpan(group.weekdays)} ${formatHourRange(group.hour)}`);
+    }
+
+    const openDays = new Set(sorted.map((hour) => hour.weekday));
+    const closed = [0, 1, 2, 3, 4, 5, 6].filter((day) => !openDays.has(day));
+    for (const group of groupConsecutive(closed)) {
+      const label = weekdaySpan(group);
+      sections.push(group.length === 1 ? `${label} cerrado` : `${label} cerrados`);
+    }
+  }
+
+  const closures = (business.closures ?? []).flatMap((closure) => {
+    const [, month, day] = closure.date.split('-');
+    if (day === undefined || month === undefined) {
+      return [];
+    }
+    const name = closure.label?.trim() ?? '';
+    return [name.length > 0 ? `${day}/${month} ${name}` : `${day}/${month}`];
+  });
+  if (closures.length > 0) {
+    sections.push(`Cierres: ${closures.join(', ')}`);
+  }
+
+  if (business.address.trim().length > 0) {
+    sections.push('', title('Dirección'), escapeWa(business.address));
+  }
+  if (business.mapsUrl.trim().length > 0) {
+    sections.push('', title('Mapa'), business.mapsUrl);
+  }
+
+  const payments = paymentLine(business.paymentMethods);
+  if (payments !== null) {
+    sections.push('', payments);
+  }
+
+  sections.push('', HINT_BACK_HOME);
   return sections.join('\n');
 }
 
@@ -253,7 +375,7 @@ function buildServicePrompt(products: BotProductInfo[]): string {
 
   const productLines = products.map(
     (product, index) =>
-      `${optionEmoji(index + 1)} ${bold(product.name)} (${product.durationMinutes} min)`,
+      `${optionLabel(index + 1)} ${bold(product.name)} (${product.durationMinutes} min)`,
   );
 
   return lines(
@@ -265,19 +387,18 @@ function buildServicePrompt(products: BotProductInfo[]): string {
   );
 }
 
-function buildStaffPrompt(staff: BotStaffInfo[]): string {
+function buildStaffPrompt(staff: BotStaffInfo[], productName?: string): string {
   const staffLines = staff.map(
-    (person, index) => `${optionEmoji(index + 1)} ${bold(person.name)}`,
+    (person, index) => `${optionLabel(index + 1)} ${bold(person.name)}`,
   );
-  staffLines.push(`${optionEmoji(staff.length + 1)} Quien esté disponible`);
+  staffLines.push(`${optionLabel(staff.length + 1)} Quien esté disponible`);
 
-  return lines(
-    title('Agendar cita — ¿con quién?'),
-    '',
-    ...staffLines,
-    '',
-    HINT_PICK_NUMBER,
-  );
+  const heading =
+    productName !== undefined && productName.length > 0
+      ? `Reservar ${bold(productName)} — ¿con quién?`
+      : title('Agendar cita — ¿con quién?');
+
+  return lines(heading, '', ...staffLines, '', HINT_PICK_NUMBER);
 }
 
 function buildDatePrompt(
@@ -295,7 +416,7 @@ function buildDatePrompt(
   }
 
   const dayLines = days.map(
-    (day, index) => `${optionEmoji(index + 1)} ${formatDayLabel(day, timezone)}`,
+    (day, index) => `${optionLabel(index + 1)} ${formatDayLabel(day, timezone)}`,
   );
 
   return lines(
@@ -307,30 +428,71 @@ function buildDatePrompt(
   );
 }
 
+function afternoonCutoff(business: BotBusinessInfo, date: string): string {
+  const dt = DateTime.fromISO(date, { zone: business.timezone });
+  if (!dt.isValid) {
+    return '14:00';
+  }
+  const weekday = dt.weekday === 7 ? 0 : dt.weekday;
+  const hour = business.hours.find((item) => item.weekday === weekday);
+  const breakEndsAt = hour?.breakEndsAt ?? null;
+  if (breakEndsAt !== null && breakEndsAt.length > 0) {
+    return breakEndsAt;
+  }
+  return '14:00';
+}
+
+function buildSlotLines(
+  slots: BookingSlotOption[],
+  business: BotBusinessInfo,
+  date: string,
+): string[] {
+  const numbered = slots.map(
+    (slot, index) => `${optionLabel(index + 1)} ${slot.label}`,
+  );
+  if (slots.length <= 8) {
+    return numbered;
+  }
+
+  const cutoff = afternoonCutoff(business, date);
+  const morning: string[] = [];
+  const afternoon: string[] = [];
+  for (const [index, slot] of slots.entries()) {
+    const line = numbered[index]!;
+    if (slot.label < cutoff) {
+      morning.push(line);
+    } else {
+      afternoon.push(line);
+    }
+  }
+
+  if (morning.length === 0 || afternoon.length === 0) {
+    return numbered;
+  }
+
+  return ['Mañana', ...morning, '', 'Tarde', ...afternoon];
+}
+
 function buildSlotPrompt(
   slots: BookingSlotOption[],
   productName: string,
   date: string,
-  timezone: string,
+  business: BotBusinessInfo,
   hint: string = HINT_PICK_NUMBER,
 ): string {
   if (slots.length === 0) {
     return lines(
-      `No hay horarios libres el ${formatDayLabel(date, timezone)} para ${bold(productName)}.`,
+      `No hay horarios libres el ${formatDayLabel(date, business.timezone)} para ${bold(productName)}.`,
       '',
       `Elige otro día o escribe ${optionEmoji(0)} / ${bold('menú')} para cancelar.`,
     );
   }
 
-  const slotLines = slots.map(
-    (slot, index) => `${optionEmoji(index + 1)} ${slot.label}`,
-  );
-
   return lines(
-    `${bold(productName)} — ${formatDayLabel(date, timezone)}`,
+    `${bold(productName)} — ${formatDayLabel(date, business.timezone)}`,
     'Elige un horario:',
     '',
-    ...slotLines,
+    ...buildSlotLines(slots, business, date),
     '',
     hint,
   );
@@ -356,8 +518,8 @@ function buildConfirmPrompt(
     `Con: ${bold(withWhom)}`,
     `Cuándo: ${when}`,
     '',
-    `${optionEmoji(1)} Sí, confirmar`,
-    `${optionEmoji(2)} No, elegir otra hora`,
+    `${optionLabel(1)} Sí, confirmar`,
+    `${optionLabel(2)} No, elegir otra hora`,
     '',
     hint,
   );
@@ -400,11 +562,7 @@ function startBookingFromMenu(input: RouteInput): RouteResult {
     return stay(
       'MENU',
       clearBookingContext(input.context),
-      lines(
-        'Por ahora no hay servicios para agendar.',
-        '',
-        buildMenuText(input.business),
-      ),
+      withMenuHint('Por ahora no hay servicios para agendar.'),
     );
   }
 
@@ -412,11 +570,7 @@ function startBookingFromMenu(input: RouteInput): RouteResult {
     return stay(
       'MENU',
       clearBookingContext(input.context),
-      lines(
-        'Por ahora no hay quien atienda.',
-        '',
-        buildMenuText(input.business),
-      ),
+      withMenuHint('Por ahora no hay quien atienda.'),
     );
   }
 
@@ -480,56 +634,38 @@ function handleMenu(input: RouteInput, normalized: string): RouteResult {
     return goMenu(input.business, input.context);
   }
 
-  return stay(
-    'MENU',
-    input.context,
-    lines('No reconocí esa opción.', '', buildMenuText(input.business)),
-  );
+  return stay('MENU', input.context, MENU_FREE_TEXT);
 }
 
-function handleCatalog(input: RouteInput, normalized: string): RouteResult {
-  if (isMenuCommand(normalized)) {
-    return goMenu(input.business, input.context);
-  }
-
-  if (normalized === '1' || normalized === 'agendar' || normalized === 'cita') {
-    return startBookingFromMenu(input);
-  }
-
-  return stay('CATALOG', input.context, buildCatalogText(input.products));
-}
-
-function handleBookService(input: RouteInput, normalized: string): RouteResult {
-  const index = parseChoiceIndex(normalized, input.products.length);
-  if (index === null) {
-    return stay(
-      'BOOK_SERVICE',
-      input.context,
-      lines('No reconocí esa opción.', '', buildServicePrompt(input.products)),
-    );
-  }
-
-  const product = input.products[index]!;
-  const productContext: FlowContext = {
+function productContextOf(product: BotProductInfo): FlowContext {
+  return {
     productServiceId: product.id,
     productName: product.name,
     durationMinutes: product.durationMinutes,
   };
+}
+
+function continueWithProduct(
+  input: RouteInput,
+  product: BotProductInfo,
+  fromCatalog = false,
+): RouteResult {
+  const productContext = productContextOf(product);
 
   if (input.staff.length === 0) {
     return stay(
       'MENU',
       clearBookingContext(input.context),
-      lines(
-        'Por ahora no hay quien atienda.',
-        '',
-        buildMenuText(input.business),
-      ),
+      withMenuHint('Por ahora no hay quien atienda.'),
     );
   }
 
   if (input.staff.length > 1) {
-    return stay('BOOK_STAFF', productContext, buildStaffPrompt(input.staff));
+    return stay(
+      'BOOK_STAFF',
+      productContext,
+      buildStaffPrompt(input.staff, product.name),
+    );
   }
 
   const person = input.staff[0]!;
@@ -542,6 +678,17 @@ function handleBookService(input: RouteInput, normalized: string): RouteResult {
   };
 
   if (days.length === 0) {
+    if (fromCatalog) {
+      return stay(
+        'CATALOG_DETAIL',
+        productContext,
+        lines(
+          `No hay días para reservar ${bold(product.name)} en los próximos 7 días.`,
+          '',
+          buildCatalogDetail(product),
+        ),
+      );
+    }
     return stay(
       'BOOK_SERVICE',
       nextContext,
@@ -560,6 +707,60 @@ function handleBookService(input: RouteInput, normalized: string): RouteResult {
   );
 }
 
+function handleCatalog(input: RouteInput, normalized: string): RouteResult {
+  if (isMenuCommand(normalized)) {
+    return goMenu(input.business, input.context);
+  }
+
+  const index = parseChoiceIndex(normalized, input.products.length);
+  if (index === null) {
+    return stay(
+      'CATALOG',
+      input.context,
+      unrecognized(input.products.length, buildCatalogText(input.products)),
+    );
+  }
+
+  const product = input.products[index]!;
+  return stay('CATALOG_DETAIL', productContextOf(product), buildCatalogDetail(product));
+}
+
+function handleCatalogDetail(input: RouteInput, normalized: string): RouteResult {
+  if (normalized === '2' || normalized === 'otros' || normalized === 'volver') {
+    return stay('CATALOG', clearBookingContext(input.context), buildCatalogText(input.products));
+  }
+
+  const product = input.products.find(
+    (item) => item.id === input.context.productServiceId,
+  );
+  if (product === undefined) {
+    return stay('CATALOG', clearBookingContext(input.context), buildCatalogText(input.products));
+  }
+
+  if (normalized === '1' || normalized === 'reservar') {
+    return continueWithProduct(input, product, true);
+  }
+
+  return stay(
+    'CATALOG_DETAIL',
+    productContextOf(product),
+    unrecognized(2, buildCatalogDetail(product)),
+  );
+}
+
+function handleBookService(input: RouteInput, normalized: string): RouteResult {
+  const index = parseChoiceIndex(normalized, input.products.length);
+  if (index === null) {
+    return stay(
+      'BOOK_SERVICE',
+      input.context,
+      unrecognized(input.products.length, buildServicePrompt(input.products)),
+    );
+  }
+
+  return continueWithProduct(input, input.products[index]!);
+}
+
 function handleBookStaff(input: RouteInput, normalized: string): RouteResult {
   const productName = input.context.productName ?? 'servicio';
   const choiceCount = input.staff.length + 1;
@@ -569,7 +770,10 @@ function handleBookStaff(input: RouteInput, normalized: string): RouteResult {
     return stay(
       'BOOK_STAFF',
       input.context,
-      lines('No reconocí esa opción.', '', buildStaffPrompt(input.staff)),
+      unrecognized(
+        choiceCount,
+        buildStaffPrompt(input.staff, input.context.productName),
+      ),
     );
   }
 
@@ -598,7 +802,7 @@ function handleBookStaff(input: RouteInput, normalized: string): RouteResult {
       lines(
         `No hay días disponibles para ${bold(productName)} con esa opción.`,
         '',
-        buildStaffPrompt(input.staff),
+        buildStaffPrompt(input.staff, productName),
       ),
     );
   }
@@ -631,11 +835,7 @@ function handleBookDate(input: RouteInput, normalized: string): RouteResult {
     return stay(
       'BOOK_DATE',
       { ...input.context, offeredDays: days },
-      lines(
-        'No reconocí esa opción.',
-        '',
-        buildDatePrompt(days, input.business.timezone, productName),
-      ),
+      unrecognized(days.length, buildDatePrompt(days, input.business.timezone, productName)),
     );
   }
 
@@ -667,7 +867,7 @@ function handleBookDate(input: RouteInput, normalized: string): RouteResult {
       slots,
       productName,
       selectedDate,
-      input.business.timezone,
+      input.business,
     ),
   );
 }
@@ -706,16 +906,7 @@ function handleBookSlot(input: RouteInput, normalized: string): RouteResult {
         ...input.context,
         offeredSlots: slots.map((slot) => slot.startsAtUtc),
       },
-      lines(
-        'No reconocí esa opción.',
-        '',
-        buildSlotPrompt(
-          slots,
-          productName,
-          selectedDate,
-          input.business.timezone,
-        ),
-      ),
+      unrecognized(slots.length),
     );
   }
 
@@ -776,7 +967,7 @@ function handleBookConfirm(input: RouteInput, normalized: string): RouteResult {
         slots,
         productName,
         selectedDate,
-        input.business.timezone,
+        input.business,
       ),
     );
   }
@@ -785,9 +976,8 @@ function handleBookConfirm(input: RouteInput, normalized: string): RouteResult {
     return stay(
       'BOOK_CONFIRM',
       input.context,
-      lines(
-        'No reconocí esa opción.',
-        '',
+      unrecognized(
+        2,
         buildConfirmPrompt(
           productName,
           startsAt,
@@ -811,7 +1001,7 @@ function handleBookConfirm(input: RouteInput, normalized: string): RouteResult {
       input.staff.length > 1 ? 'BOOK_STAFF' : 'BOOK_SERVICE',
       bookingProductContext(input.context),
       input.staff.length > 1
-        ? buildStaffPrompt(input.staff)
+        ? buildStaffPrompt(input.staff, productName)
         : buildServicePrompt(input.products),
     );
   }
@@ -839,15 +1029,12 @@ function handleBookConfirm(input: RouteInput, normalized: string): RouteResult {
     appointment.staffId = staffId;
   }
 
-  const booked = assignAnyStaff
-    ? lines(
-        `¡Listo! Tu cita de ${bold(productName)} quedó agendada para ${when}.`,
-        'Te atendemos con quien esté libre.',
-      )
-    : `¡Listo! Tu cita de ${bold(productName)} con ${bold(staffName ?? 'el equipo')} quedó agendada para ${when}.`;
+  const withWhom = assignAnyStaff
+    ? 'quien esté libre'
+    : (staffName ?? 'el equipo');
 
   return {
-    reply: lines(booked, '', buildMenuText(input.business)),
+    reply: confirmationReply(input, productName, when, withWhom),
     step: 'MENU',
     context: clearBookingContext(input.context),
     appointment,
@@ -921,7 +1108,7 @@ function buildAppointmentList(
   timezone: string,
 ): string {
   const blocks = items.flatMap((item, index) => [
-    `${optionEmoji(index + 1)} ${bold(item.productName)} con ${bold(withWhomForAppointment(item))}`,
+    `${optionLabel(index + 1)} ${bold(item.productName)} con ${bold(withWhomForAppointment(item))}`,
     appointmentWhen(item.startsAt, timezone),
     '',
   ]);
@@ -940,8 +1127,8 @@ function buildActionPrompt(
     `Con: ${bold(withWhomForAppointment(appointment))}`,
     `Cuándo: ${appointmentWhen(appointment.startsAt, input.business.timezone)}`,
     '',
-    `${optionEmoji(1)} Cancelar cita`,
-    `${optionEmoji(2)} Cambiar hora`,
+    `${optionLabel(1)} Cancelar cita`,
+    `${optionLabel(2)} Cambiar hora`,
     '',
     HINT_BACK_STEP,
   );
@@ -955,8 +1142,8 @@ function buildCancelConfirm(
     `¿Cancelar tu cita de ${bold(appointment.productName)} con ${bold(withWhomForAppointment(appointment))}, ${appointmentWhen(appointment.startsAt, input.business.timezone)}?`,
     'El horario queda libre.',
     '',
-    `${optionEmoji(1)} Sí, cancelar`,
-    `${optionEmoji(2)} No, dejarla`,
+    `${optionLabel(1)} Sí, cancelar`,
+    `${optionLabel(2)} No, dejarla`,
     '',
     HINT_BACK_STEP,
   );
@@ -966,7 +1153,7 @@ function appointmentNotActive(input: RouteInput): RouteResult {
   return stay(
     'MENU',
     clearBookingContext(input.context),
-    lines('Esa cita ya no está vigente.', '', buildMenuText(input.business)),
+    withMenuHint('Esa cita ya no está vigente.'),
   );
 }
 
@@ -974,7 +1161,7 @@ function noUpcoming(input: RouteInput): RouteResult {
   return stay(
     'MENU',
     clearBookingContext(input.context),
-    lines('No tienes citas próximas.', '', buildMenuText(input.business)),
+    withMenuHint('No tienes citas próximas.'),
   );
 }
 
@@ -1056,11 +1243,7 @@ function handleMyAppointments(input: RouteInput, normalized: string): RouteResul
     return stay(
       'MY_APPOINTMENTS',
       { offeredAppointmentIds: items.map((item) => item.id) },
-      lines(
-        'No reconocí esa opción.',
-        '',
-        buildAppointmentList(items, input.business.timezone),
-      ),
+      unrecognized(items.length, buildAppointmentList(items, input.business.timezone)),
     );
   }
 
@@ -1097,7 +1280,7 @@ function handleAppointmentAction(input: RouteInput, normalized: string): RouteRe
   return stay(
     'APPOINTMENT_ACTION',
     input.context,
-    lines('No reconocí esa opción.', '', buildActionPrompt(input, appointment)),
+    unrecognized(2, buildActionPrompt(input, appointment)),
   );
 }
 
@@ -1106,8 +1289,8 @@ function reminderPrompt(input: RouteInput, appointment: CustomerAppointmentOptio
   return lines(
     `Tu cita de ${bold(appointment.productName)} es ${when}.`,
     '',
-    `${optionEmoji(1)} Confirmar`,
-    `${optionEmoji(2)} Reagendar`,
+    `${optionLabel(1)} Confirmar`,
+    `${optionLabel(2)} Reagendar`,
     '',
     HINT_PICK_NUMBER_BACK,
   );
@@ -1122,10 +1305,8 @@ function handleAppointmentReminder(input: RouteInput, normalized: string): Route
   if (normalized === '1' || normalized === 'confirmar') {
     const when = appointmentWhen(appointment.startsAt, input.business.timezone);
     return {
-      reply: lines(
+      reply: withMenuHint(
         `Listo, tu cita de ${bold(appointment.productName)} del ${when} quedó confirmada.`,
-        '',
-        buildMenuText(input.business),
       ),
       step: 'MENU',
       context: clearBookingContext(input.context),
@@ -1140,7 +1321,7 @@ function handleAppointmentReminder(input: RouteInput, normalized: string): Route
   return stay(
     'APPOINTMENT_REMINDER',
     input.context,
-    lines('No reconocí esa opción.', '', reminderPrompt(input, appointment)),
+    unrecognized(2, reminderPrompt(input, appointment)),
   );
 }
 
@@ -1162,16 +1343,14 @@ function handleCancelConfirm(input: RouteInput, normalized: string): RouteResult
     return stay(
       'CANCEL_CONFIRM',
       input.context,
-      lines('No reconocí esa opción.', '', buildCancelConfirm(input, appointment)),
+      unrecognized(2, buildCancelConfirm(input, appointment)),
     );
   }
 
   const when = appointmentWhen(appointment.startsAt, input.business.timezone);
   return {
-    reply: lines(
+    reply: withMenuHint(
       `Listo, cancelé tu cita de ${bold(appointment.productName)} del ${when}. El horario quedó libre.`,
-      '',
-      buildMenuText(input.business),
     ),
     step: 'MENU',
     context: clearBookingContext(input.context),
@@ -1196,9 +1375,8 @@ function handleRescheduleDate(input: RouteInput, normalized: string): RouteResul
     return stay(
       'RESCHEDULE_DATE',
       { ...input.context, offeredDays: days },
-      lines(
-        'No reconocí esa opción.',
-        '',
+      unrecognized(
+        days.length,
         buildDatePrompt(days, input.business.timezone, productName, HINT_PICK_DAY_BACK),
       ),
     );
@@ -1232,7 +1410,7 @@ function handleRescheduleDate(input: RouteInput, normalized: string): RouteResul
       slots,
       productName,
       selectedDate,
-      input.business.timezone,
+      input.business,
       HINT_PICK_NUMBER_BACK,
     ),
   );
@@ -1273,17 +1451,7 @@ function handleRescheduleSlot(input: RouteInput, normalized: string): RouteResul
         ...input.context,
         offeredSlots: slots.map((slot) => slot.startsAtUtc),
       },
-      lines(
-        'No reconocí esa opción.',
-        '',
-        buildSlotPrompt(
-          slots,
-          productName,
-          selectedDate,
-          input.business.timezone,
-          HINT_PICK_NUMBER_BACK,
-        ),
-      ),
+      unrecognized(slots.length),
     );
   }
 
@@ -1330,7 +1498,7 @@ function handleRescheduleConfirm(input: RouteInput, normalized: string): RouteRe
         slots,
         productName,
         selectedDate,
-        input.business.timezone,
+        input.business,
         HINT_PICK_NUMBER_BACK,
       ),
     );
@@ -1340,9 +1508,8 @@ function handleRescheduleConfirm(input: RouteInput, normalized: string): RouteRe
     return stay(
       'RESCHEDULE_CONFIRM',
       input.context,
-      lines(
-        'No reconocí esa opción.',
-        '',
+      unrecognized(
+        2,
         buildConfirmPrompt(
           productName,
           startsAt,
@@ -1361,7 +1528,7 @@ function handleRescheduleConfirm(input: RouteInput, normalized: string): RouteRe
       ? `Tu cita de ${bold(productName)} sigue para ${when}.`
       : `Tu cita de ${bold(productName)} con ${bold(appointment.staffName)} sigue para ${when}.`;
     return {
-      reply: lines(same, '', buildMenuText(input.business)),
+      reply: withMenuHint(same),
       step: 'MENU',
       context: clearBookingContext(input.context),
     };
@@ -1396,7 +1563,7 @@ function handleRescheduleConfirm(input: RouteInput, normalized: string): RouteRe
     : `¡Listo! Tu cita de ${bold(productName)} con ${bold(appointment.staffName)} quedó para ${when}.`;
 
   return {
-    reply: lines(moved, '', buildMenuText(input.business)),
+    reply: withMenuHint(moved),
     step: 'MENU',
     context: clearBookingContext(input.context),
     appointmentChange,
@@ -1428,6 +1595,8 @@ export function routeMessage(input: RouteInput): RouteResult {
       return handleMenu({ ...input, context }, normalized);
     case 'CATALOG':
       return handleCatalog({ ...input, context }, normalized);
+    case 'CATALOG_DETAIL':
+      return handleCatalogDetail({ ...input, context }, normalized);
     case 'BOOK_SERVICE':
       return handleBookService({ ...input, context }, normalized);
     case 'BOOK_STAFF':

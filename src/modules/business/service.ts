@@ -24,6 +24,7 @@ const businessSelect = {
   evolutionInstanceName: true,
   isBotActive: true,
   welcomeMessage: true,
+  bookingConfirmationNote: true,
   address: true,
   mapsUrl: true,
   paymentMethods: true,
@@ -86,6 +87,9 @@ export async function updateBusinessService(
         ...(input.timezone !== undefined ? { timezone: input.timezone } : {}),
         ...(input.welcomeMessage !== undefined
           ? { welcomeMessage: input.welcomeMessage }
+          : {}),
+        ...(input.bookingConfirmationNote !== undefined
+          ? { bookingConfirmationNote: input.bookingConfirmationNote }
           : {}),
         ...(input.address !== undefined ? { address: input.address } : {}),
         ...(input.mapsUrl !== undefined ? { mapsUrl: input.mapsUrl } : {}),

@@ -21,8 +21,7 @@ async function main(): Promise<void> {
       evolutionInstanceName: "barberia-demo",
       ...(phoneNumberId ? { whatsappPhoneNumberId: phoneNumberId } : {}),
       isBotActive: true,
-      welcomeMessage:
-        "¡Hola! Bienvenido a Barbería Demo. Escribe el número de la opción que necesitas.",
+      welcomeMessage: "¡Hola! Bienvenido a Barbería Demo.",
       address: "Av. Insurgentes Sur 1234, Col. Del Valle, CDMX",
       mapsUrl: "https://maps.google.com/?q=Av.+Insurgentes+Sur+1234+CDMX",
       paymentMethods: "Efectivo, transferencia SPEI y tarjeta en tienda.",

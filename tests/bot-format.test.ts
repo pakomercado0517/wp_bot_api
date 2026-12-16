@@ -2,8 +2,9 @@ import { describe, expect, it } from 'vitest';
 import {
   HINT_BACK_HERE,
   HINT_BACK_HOME,
-  HINT_CATALOG_CTA,
   bold,
+  formatMoney,
+  optionLabel,
   escapeWa,
   italic,
   lines,
@@ -43,8 +44,11 @@ describe('bot format helpers', () => {
     expect(HINT_BACK_HOME).toContain('0️⃣');
     expect(HINT_BACK_HOME).toContain('*menú*');
     expect(HINT_BACK_HERE).toContain('0️⃣');
-    expect(HINT_CATALOG_CTA).toContain('1️⃣');
-    expect(HINT_CATALOG_CTA).toContain('0️⃣');
+    expect(optionLabel(1)).toBe('1️⃣');
+    expect(optionLabel(10)).toBe('10.');
+    expect(optionLabel(12)).toBe('12.');
+    expect(formatMoney('250.00')).toBe('$250');
+    expect(formatMoney('180.50')).toBe('$180.50');
   });
 
   it('joins non-empty lines', () => {

@@ -73,6 +73,7 @@ describe('register & business schemas', () => {
         name: 'Test',
         timezone: 'America/Mexico_City',
         welcomeMessage: 'Hola',
+        bookingConfirmationNote: '',
         address: '',
         mapsUrl: '',
         paymentMethods: 'Efectivo',
@@ -84,7 +85,7 @@ describe('register & business schemas', () => {
 
     expect(result.reply).not.toContain('*Dirección*');
     expect(result.reply).not.toContain('*Mapa*');
-    expect(result.reply).toContain('*Métodos de pago*');
+    expect(result.reply).toContain('Pagos: Efectivo');
   });
 });
 

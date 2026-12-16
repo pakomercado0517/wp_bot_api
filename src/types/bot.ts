@@ -12,7 +12,8 @@ export type FlowStep =
   | 'RESCHEDULE_DATE'
   | 'RESCHEDULE_SLOT'
   | 'RESCHEDULE_CONFIRM'
-  | 'APPOINTMENT_REMINDER';
+  | 'APPOINTMENT_REMINDER'
+  | 'CATALOG_DETAIL';
 
 export type HandoffStatus = 'BOT_HANDLING' | 'HUMAN_HANDLING' | 'RESOLVED';
 
@@ -60,6 +61,7 @@ export type BotBusinessInfo = {
   name: string;
   timezone: string;
   welcomeMessage: string;
+  bookingConfirmationNote: string;
   address: string;
   mapsUrl: string;
   paymentMethods: string;

@@ -198,6 +198,7 @@ type HandoffStatus = "BOT_HANDLING" | "HUMAN_HANDLING" | "RESOLVED";
 type FlowStep =
   | "MENU"
   | "CATALOG"
+  | "CATALOG_DETAIL"
   | "BOOK_SERVICE"
   | "BOOK_DATE"
   | "BOOK_SLOT"
@@ -403,7 +404,7 @@ Sin body.
 
 #### `GET /api/business` → **200**
 
-Settings + horarios del negocio del usuario. Justo después de `/register`, `hours` viene como `[]` y los textos (`welcomeMessage`, `address`, `mapsUrl`, `paymentMethods`) traen valores iniciales por defecto listos para editarse.
+Settings + horarios del negocio del usuario. Justo después de `/register`, `hours` viene como `[]` y los textos (`welcomeMessage`, `address`, `mapsUrl`, `paymentMethods`) traen valores iniciales por defecto listos para editarse. `bookingConfirmationNote` llega como `""` hasta que el negocio escriba la nota que WhatsApp agrega al confirmar una cita. `welcomeMessage` es solo el saludo: el bot añade solo las opciones numéricas.
 
 ```json
 {
@@ -413,6 +414,7 @@ Settings + horarios del negocio del usuario. Justo después de `/register`, `hou
   "evolutionInstanceName": "barberia-demo",
   "isBotActive": true,
   "welcomeMessage": "¡Hola! Bienvenido...",
+  "bookingConfirmationNote": "Llega 10 min antes.",
   "address": "Av. Insurgentes Sur 1234...",
   "mapsUrl": "https://maps.google.com/...",
   "paymentMethods": "Efectivo, transferencia SPEI...",
@@ -433,7 +435,8 @@ Settings + horarios del negocio del usuario. Justo después de `/register`, `hou
 
 #### `PATCH /api/business` → **200**
 
-Actualización parcial. Hay que enviar **al menos un** campo (`timezone`, `welcomeMessage`, `address`, `mapsUrl`, `paymentMethods`, `handoffTimeoutMinutes`, `cleanupMinutes` o `hours`). Response: mismo shape que `GET`.
+Actualización parcial. Hay que enviar **al menos un** campo (`timezone`, `welcomeMessage`, `bookingConfirmationNote`, `address`, `mapsUrl`, `paymentMethods`, `handoffTimeoutMinutes`, `cleanupMinutes` o `hours`). Response: mismo shape que `GET`.
+`welcomeMessage` tiene entre 1 y 240 caracteres. `bookingConfirmationNote` puede ir vacío y tiene como máximo 160 caracteres.
 Para limpiar `address` o `mapsUrl`, puedes enviar `null` o `""` (se normalizan a `""`).
 `handoffTimeoutMinutes` es un entero entre 30 y 60. `cleanupMinutes` es un entero entre 0 y 120: minutos de limpieza después de cada cita, los mismos para todos los servicios. `0` no agrega tiempo.
 
