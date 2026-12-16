@@ -3,7 +3,7 @@ import {
   HINT_PICK_NUMBER_BACK,
   bold,
   lines,
-  optionEmoji,
+  optionLabel,
 } from './format.js';
 
 export type ReminderKind = '24h' | '2h';
@@ -58,8 +58,8 @@ function buildReminderText(input: ReminderInput): string {
   return lines(
     greeting,
     '',
-    `${optionEmoji(1)} Confirmar`,
-    `${optionEmoji(2)} Reagendar`,
+    `${optionLabel(1)} Confirmar`,
+    `${optionLabel(2)} Reagendar`,
     '',
     HINT_PICK_NUMBER_BACK,
   );

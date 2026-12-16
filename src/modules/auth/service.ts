@@ -44,8 +44,7 @@ const REFRESH_TOKEN_DAYS = 30;
 const EMAIL_VERIFICATION_HOURS = 24;
 const PASSWORD_RESET_HOURS = 1;
 
-const DEFAULT_WELCOME_MESSAGE =
-  '¡Hola! Bienvenido. Escribe el número de la opción que necesitas.';
+const DEFAULT_WELCOME_MESSAGE = '¡Hola! Bienvenido.';
 const DEFAULT_ADDRESS = 'Dirección pendiente de configurar';
 const DEFAULT_MAPS_URL = 'https://maps.google.com';
 const DEFAULT_PAYMENT_METHODS = 'Efectivo y transferencia';

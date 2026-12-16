@@ -513,4 +513,105 @@ describe('POST /webhooks/evolution/:secret', () => {
     });
     expect(saved).toBeNull();
   });
+
+  it('offers days when reserving from the catalog card with one staff member', async () => {
+    sendTextMock.mockResolvedValue({ whatsappMessageId: 'bot-catalog-detail' });
+
+    const activeStaff = await prisma.staff.findMany({
+      where: { businessId, isActive: true },
+      select: { id: true },
+    });
+    const pausedIds = activeStaff.slice(1).map((person) => person.id);
+    if (pausedIds.length > 0) {
+      await prisma.staff.updateMany({
+        where: { id: { in: pausedIds } },
+        data: { isActive: false },
+      });
+    }
+
+    let createdStaffId: string | null = null;
+    if (activeStaff.length === 0) {
+      const created = await prisma.staff.create({
+        data: { businessId, name: 'Staff ficha', isActive: true, sortOrder: 0 },
+        select: { id: true },
+      });
+      createdStaffId = created.id;
+    }
+
+    let product = await prisma.productService.findFirst({
+      where: { businessId, isAvailable: true },
+      select: { id: true, name: true, durationMinutes: true },
+    });
+    let createdProductId: string | null = null;
+    if (product === null) {
+      product = await prisma.productService.create({
+        data: {
+          businessId,
+          name: 'Baño de prueba',
+          price: 250,
+          durationMinutes: 30,
+          isAvailable: true,
+        },
+        select: { id: true, name: true, durationMinutes: true },
+      });
+      createdProductId = product.id;
+    }
+
+    const hourCount = await prisma.businessHour.count({ where: { businessId } });
+    if (hourCount === 0) {
+      await prisma.businessHour.createMany({
+        data: [0, 1, 2, 3, 4, 5, 6].map((weekday) => ({
+          businessId,
+          weekday,
+          opensAt: '09:00',
+          closesAt: '18:00',
+        })),
+      });
+    }
+
+    try {
+      const customer = await prisma.customer.create({
+        data: { businessId, phoneNumber: TEST_PHONE, name: 'Cliente Prueba' },
+        select: { id: true },
+      });
+      await prisma.conversation.create({
+        data: {
+          businessId,
+          customerId: customer.id,
+          handoffStatus: 'BOT_HANDLING',
+          flowStep: 'CATALOG_DETAIL',
+          flowContext: {
+            productServiceId: product.id,
+            productName: product.name,
+            durationMinutes: product.durationMinutes,
+          },
+          lastMessageAt: DateTime.utc().toJSDate(),
+        },
+      });
+
+      const response = await request(app)
+        .post(`/webhooks/evolution/${WEBHOOK_SECRET}`)
+        .send(textPayload({ messageId: 'msg-catalog-detail', text: '1' }));
+
+      expect(response.status).toBe(200);
+      expect(sendTextMock).toHaveBeenCalledOnce();
+      expect(sendTextMock.mock.calls[0]?.[0]?.text).toContain('elige un día');
+    } finally {
+      if (pausedIds.length > 0) {
+        await prisma.staff.updateMany({
+          where: { id: { in: pausedIds } },
+          data: { isActive: true },
+        });
+      }
+      if (createdStaffId !== null) {
+        await prisma.staff.delete({ where: { id: createdStaffId } });
+      }
+      if (createdProductId !== null) {
+        await prisma.productService.delete({ where: { id: createdProductId } });
+      }
+      if (hourCount === 0) {
+        await prisma.businessHour.deleteMany({ where: { businessId } });
+      }
+    }
+  });
 });

@@ -8,7 +8,7 @@ import {
   HINT_PICK_NUMBER_BACK,
   bold,
   lines,
-  optionEmoji,
+  optionLabel,
 } from '../../bot/format.js';
 import { routeMessage } from '../../bot/router.js';
 import {
@@ -202,7 +202,8 @@ function needsBookingData(step: FlowStep): boolean {
     step === 'APPOINTMENT_REMINDER' ||
     step === 'RESCHEDULE_DATE' ||
     step === 'RESCHEDULE_SLOT' ||
-    step === 'RESCHEDULE_CONFIRM'
+    step === 'RESCHEDULE_CONFIRM' ||
+    step === 'CATALOG_DETAIL'
   );
 }
 
@@ -257,6 +258,14 @@ function staffIdsForBooking(input: {
   }
 
   if (input.step === 'BOOK_SERVICE') {
+    return input.staff.length === 1 ? [input.staff[0]!.id] : [];
+  }
+
+  if (input.step === 'CATALOG_DETAIL') {
+    const normalized = normalizeChoice(input.text).replace(/[^\p{L}\p{N}\s]/gu, ' ').trim();
+    if (normalized !== '1') {
+      return [];
+    }
     return input.staff.length === 1 ? [input.staff[0]!.id] : [];
   }
 
@@ -335,6 +344,18 @@ function buildBookingOptions(input: {
     dayCount: 7,
     now: input.now,
   };
+
+  if (step === 'CATALOG_DETAIL') {
+    const durationMinutes = input.context.durationMinutes;
+    if (durationMinutes === undefined || staffIds.length === 0) {
+      return { availableDays: [], availableSlots: [] };
+    }
+    const availableDays = listAvailableDaysForStaff({
+      ...base,
+      durationMinutes,
+    });
+    return { availableDays, availableSlots: [] };
+  }
 
   if (step === 'BOOK_SERVICE' || step === 'BOOK_STAFF') {
     let durationMinutes = input.context.durationMinutes;
@@ -433,14 +454,14 @@ function buildConflictReply(
     }
     return lines(
       `Ese horario ya no está disponible para ${bold(productName)}.`,
-      `Tampoco quedan huecos el ${dayLabel}. Elige otro día desde el menú (${optionEmoji(1)}).`,
+      `Tampoco quedan huecos el ${dayLabel}. Elige otro día desde el menú (1).`,
       '',
       HINT_BACK_HOME,
     );
   }
 
   const slotLines = slots.map(
-    (slot, index) => `${optionEmoji(index + 1)} ${slot.label}`,
+    (slot, index) => `${optionLabel(index + 1)} ${slot.label}`,
   );
   return lines(
     `Ese horario ya fue tomado. Elige otro para ${bold(productName)} (${dayLabel}):`,
@@ -662,6 +683,7 @@ async function processInboundMessage(
       evolutionInstanceName: true,
       whatsappPhoneNumberId: true,
       welcomeMessage: true,
+      bookingConfirmationNote: true,
       address: true,
       mapsUrl: true,
       paymentMethods: true,
@@ -962,6 +984,7 @@ async function processInboundMessage(
       name: business.name,
       timezone: business.timezone,
       welcomeMessage: business.welcomeMessage,
+      bookingConfirmationNote: business.bookingConfirmationNote,
       address: business.address,
       mapsUrl: business.mapsUrl,
       paymentMethods: business.paymentMethods,

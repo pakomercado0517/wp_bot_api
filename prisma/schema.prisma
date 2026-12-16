@@ -29,6 +29,7 @@ enum FlowStep {
   RESCHEDULE_SLOT
   RESCHEDULE_CONFIRM
   APPOINTMENT_REMINDER
+  CATALOG_DETAIL
 }
 
 enum MessageAuthor {
@@ -65,8 +66,9 @@ model Business {
   evolutionInstanceName String   @unique @map("evolution_instance_name")
   whatsappPhoneNumberId String?  @unique @map("whatsapp_phone_number_id")
   isBotActive           Boolean  @default(false) @map("is_bot_active")
-  welcomeMessage        String   @map("welcome_message")
-  address               String
+  welcomeMessage          String @map("welcome_message")
+  bookingConfirmationNote String @default("") @map("booking_confirmation_note")
+  address                 String
   mapsUrl               String   @map("maps_url")
   paymentMethods        String   @map("payment_methods")
   handoffTimeoutMinutes Int      @default(45) @map("handoff_timeout_minutes")

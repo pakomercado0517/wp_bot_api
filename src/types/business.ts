@@ -54,7 +54,8 @@ export const updateBusinessSchema = z
       .min(1, 'La zona horaria no puede estar vacía')
       .refine((tz) => IANAZone.isValidZone(tz), 'Zona horaria IANA inválida')
       .optional(),
-    welcomeMessage: z.string().min(1).optional(),
+    welcomeMessage: z.string().trim().min(1).max(240).optional(),
+    bookingConfirmationNote: z.string().trim().max(160).optional(),
     address: z
       .string()
       .nullable()
@@ -98,6 +99,7 @@ export const updateBusinessSchema = z
     (value) =>
       value.timezone !== undefined ||
       value.welcomeMessage !== undefined ||
+      value.bookingConfirmationNote !== undefined ||
       value.address !== undefined ||
       value.mapsUrl !== undefined ||
       value.paymentMethods !== undefined ||
@@ -131,6 +133,7 @@ export type BusinessSettings = {
   evolutionInstanceName: string;
   isBotActive: boolean;
   welcomeMessage: string;
+  bookingConfirmationNote: string;
   address: string;
   mapsUrl: string;
   paymentMethods: string;
