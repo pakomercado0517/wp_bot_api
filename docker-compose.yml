@@ -65,8 +65,8 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
-    ports:
-      - "3000:3000"
+    # ports:
+    #   - "3000:3000"
     environment:
       NODE_ENV: production
       PORT: "3000"
