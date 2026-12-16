@@ -1241,12 +1241,36 @@ async function processInboundMessage(
   }
 
   try {
+    let destination = inbound.replyJid ?? inbound.phone;
+    if (env.WHATSAPP_PROVIDER === 'evolution' && inbound.replyJid === undefined) {
+      // Evolution 2.3.7 copia remoteJidAlt sobre remoteJid antes del webhook
+      // y el @lid solo queda en el mensaje que ya guardó.
+      try {
+        const storedLid = await evolutionMessenger.findReplyJid({
+          instanceName: business.evolutionInstanceName,
+          messageId: inbound.whatsappMessageId,
+        });
+        if (storedLid !== undefined) {
+          destination = storedLid;
+        }
+      } catch (err) {
+        logger.warn(
+          {
+            err,
+            businessId: business.id,
+            messageId: inbound.whatsappMessageId,
+          },
+          'No se pudo resolver el lid del chat',
+        );
+      }
+    }
+
     const messenger =
       env.WHATSAPP_PROVIDER === 'meta' ? metaMessenger : evolutionMessenger;
     const sent = await messenger.sendText({
       instanceName: business.evolutionInstanceName,
       phoneNumberId: business.whatsappPhoneNumberId,
-      phone: inbound.replyJid ?? inbound.phone,
+      phone: destination,
       text: replyText,
       ...(env.WHATSAPP_PROVIDER === 'evolution' ? { delayMs: typingDelayMs() } : {}),
     });

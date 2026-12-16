@@ -28,6 +28,11 @@ export type SendTextResult = {
   whatsappMessageId: string;
 };
 
+export type FindReplyJidInput = {
+  instanceName: string;
+  messageId: string;
+};
+
 export type WhatsappMessenger = {
   sendText(input: SendTextInput): Promise<SendTextResult>;
 };
