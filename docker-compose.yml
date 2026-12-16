@@ -56,8 +56,6 @@ services:
       CACHE_REDIS_PREFIX_KEY: evolution
       CACHE_REDIS_SAVE_INSTANCES: "false"
       CACHE_LOCAL_ENABLED: "false"
-      OPERATOR_ACCESS_KEY: ${OPERATOR_ACCESS_KEY:?OPERATOR_ACCESS_KEY is required}
-      WHATSAPP_PROVIDER: evolution
 
   api:
     build: .
@@ -76,6 +74,8 @@ services:
       WEBHOOK_SECRET: ${WEBHOOK_SECRET:?WEBHOOK_SECRET is required}
       EVOLUTION_API_URL: http://evolution:8080
       EVOLUTION_API_KEY: ${EVOLUTION_API_KEY:?EVOLUTION_API_KEY is required}
+      OPERATOR_ACCESS_KEY: ${OPERATOR_ACCESS_KEY:?OPERATOR_ACCESS_KEY is required}
+      WHATSAPP_PROVIDER: evolution
       PANEL_ORIGIN: ${PANEL_ORIGIN:?PANEL_ORIGIN is required}
       APP_URL: ${APP_URL:?APP_URL is required}
       RESEND_API_KEY: ${RESEND_API_KEY:?RESEND_API_KEY is required}
