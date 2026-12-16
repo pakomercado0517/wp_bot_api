@@ -168,6 +168,17 @@ function chatAddress(remoteJid: string, remoteJidAlt: string | undefined): {
   return { phone, replyJid: lid };
 }
 
+export function replyJidFromJids(
+  remoteJid: string | undefined,
+  remoteJidAlt: string | undefined,
+): string | undefined {
+  const primary = remoteJid ?? remoteJidAlt;
+  if (primary === undefined || primary.length === 0) {
+    return undefined;
+  }
+  return chatAddress(primary, remoteJid === undefined ? undefined : remoteJidAlt)?.replyJid;
+}
+
 function extractText(message: {
   conversation?: string;
   extendedTextMessage?: { text?: string };

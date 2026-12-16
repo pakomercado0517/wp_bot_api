@@ -6,10 +6,12 @@ import { createApp } from '../src/app.js';
 import { prisma } from '../src/lib/prisma.js';
 import { evolutionMessenger } from '../src/lib/whatsapp/evolution-client.js';
 import { emailSender } from '../src/lib/email/email-sender.js';
+import { replyJidFromJids } from '../src/types/webhook.js';
 
 vi.mock('../src/lib/whatsapp/evolution-client.js', () => ({
   evolutionMessenger: {
     sendText: vi.fn(),
+    findReplyJid: vi.fn(),
   },
 }));
 
@@ -18,6 +20,7 @@ const TEST_PHONE = '5215512345678';
 const INSTANCE_NAME = 'barberia-demo';
 
 const sendTextMock = vi.mocked(evolutionMessenger.sendText);
+const findReplyJidMock = vi.mocked(evolutionMessenger.findReplyJid);
 
 function expectTypingDelay(): void {
   const delayMs = sendTextMock.mock.calls[0]?.[0]?.delayMs;
@@ -109,6 +112,23 @@ async function cleanupTestCustomer(businessId: string): Promise<void> {
   await prisma.customer.delete({ where: { id: customer.id } });
 }
 
+describe('replyJidFromJids', () => {
+  it('keeps the lid and drops the device suffix', () => {
+    expect(
+      replyJidFromJids('5215512345678@s.whatsapp.net', '52372948660324:56@lid'),
+    ).toBe('52372948660324@lid');
+    expect(
+      replyJidFromJids('52372948660324@lid', '5215512345678@s.whatsapp.net'),
+    ).toBe('52372948660324@lid');
+  });
+
+  it('returns undefined when both jids are phone numbers', () => {
+    expect(
+      replyJidFromJids('5215512345678@s.whatsapp.net', '5215512345678@s.whatsapp.net'),
+    ).toBeUndefined();
+  });
+});
+
 describe('POST /webhooks/evolution/:secret', () => {
   let businessId: string;
   const app = createApp();
@@ -119,6 +139,7 @@ describe('POST /webhooks/evolution/:secret', () => {
 
   afterEach(async () => {
     sendTextMock.mockReset();
+    findReplyJidMock.mockReset();
     await cleanupTestCustomer(businessId);
   });
 
@@ -257,6 +278,7 @@ describe('POST /webhooks/evolution/:secret', () => {
     expect(response.body).toEqual({ status: 'processed' });
     expect(sendTextMock).toHaveBeenCalledOnce();
     expect(sendTextMock.mock.calls[0]?.[0]?.phone).toBe('52372948660324@lid');
+    expect(findReplyJidMock).not.toHaveBeenCalled();
     expectTypingDelay();
 
     const customer = await prisma.customer.findUnique({
@@ -269,6 +291,24 @@ describe('POST /webhooks/evolution/:secret', () => {
       select: { id: true },
     });
     expect(customer).not.toBeNull();
+  });
+
+  it('uses the lid stored by Evolution when the webhook only has the phone', async () => {
+    findReplyJidMock.mockResolvedValue('52372948660324@lid');
+    sendTextMock.mockResolvedValue({ whatsappMessageId: 'bot-reply-stored-lid' });
+
+    const response = await request(app)
+      .post(`/webhooks/evolution/${WEBHOOK_SECRET}`)
+      .send(textPayload({ messageId: 'msg-stored-lid', text: 'hola' }));
+
+    expect(response.status).toBe(200);
+    expect(findReplyJidMock).toHaveBeenCalledOnce();
+    expect(findReplyJidMock.mock.calls[0]?.[0]).toMatchObject({
+      instanceName: INSTANCE_NAME,
+      messageId: 'msg-stored-lid',
+    });
+    expect(sendTextMock.mock.calls[0]?.[0]?.phone).toBe('52372948660324@lid');
+    expectTypingDelay();
   });
 
   it('stays silent when the bot is off', async () => {
