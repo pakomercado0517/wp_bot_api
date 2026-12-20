@@ -3,6 +3,7 @@ import { AppError } from '../../middleware/error-handler.js';
 import type {
   CatalogIdParams,
   CreateCatalogItemBody,
+  ImportCatalogBody,
   UpdateCatalogItemBody,
 } from '../../types/catalog.js';
 import { asyncHandler } from '../../utils/async-handler.js';
@@ -10,6 +11,7 @@ import {
   createCatalogItemService,
   deleteCatalogItemService,
   getCatalogItemService,
+  importCatalogService,
   listCatalogService,
   updateCatalogItemService,
 } from './service.js';
@@ -44,6 +46,15 @@ export const createCatalogItem: RequestHandler = asyncHandler(
     const user = requireUser(req);
     const body = req.body as CreateCatalogItemBody;
     const response = await createCatalogItemService(user.businessId, body);
+    res.status(201).json(response);
+  },
+);
+
+export const importCatalog: RequestHandler = asyncHandler(
+  async (req: Request, res: Response) => {
+    const user = requireUser(req);
+    const body = req.body as ImportCatalogBody;
+    const response = await importCatalogService(user.businessId, body);
     res.status(201).json(response);
   },
 );

@@ -5,6 +5,7 @@ import { AppError } from '../../middleware/error-handler.js';
 import type {
   CatalogItem,
   CreateCatalogItemBody,
+  ImportCatalogBody,
   UpdateCatalogItemBody,
 } from '../../types/catalog.js';
 
@@ -100,6 +101,37 @@ export async function createCatalogItemService(
 
   logger.info({ businessId, catalogItemId: item.id }, 'Ítem de catálogo creado');
   return toCatalogItem(item);
+}
+
+export async function importCatalogService(
+  businessId: string,
+  input: ImportCatalogBody,
+): Promise<CatalogItem[]> {
+  const items = await prisma.$transaction(async (tx) => {
+    const created: CatalogRow[] = [];
+
+    for (const item of input.items) {
+      const row = await tx.productService.create({
+        data: {
+          businessId,
+          name: item.name,
+          description: item.description ?? null,
+          price: item.price,
+          ...(item.currency !== undefined ? { currency: item.currency } : {}),
+          durationMinutes: item.durationMinutes,
+          ...(item.isAvailable !== undefined ? { isAvailable: item.isAvailable } : {}),
+          ...(item.sortOrder !== undefined ? { sortOrder: item.sortOrder } : {}),
+        },
+        select: catalogSelect,
+      });
+      created.push(row);
+    }
+
+    return created;
+  });
+
+  logger.info({ businessId, count: items.length }, 'Catálogo importado');
+  return items.map(toCatalogItem);
 }
 
 export async function updateCatalogItemService(
