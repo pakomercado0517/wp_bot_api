@@ -499,13 +499,14 @@ Con `isBotActive: false` el bot no responde en ningún chat; los mensajes entran
 
 Base: `/api/catalog`
 
-| Método   | Ruta   | Status  | Descripción                             |
-| -------- | ------ | ------- | --------------------------------------- |
-| `GET`    | `/`    | 200     | Lista (orden `sortOrder`, luego nombre) |
-| `POST`   | `/`    | 201     | Crear                                   |
-| `GET`    | `/:id` | 200     | Detalle                                 |
-| `PATCH`  | `/:id` | 200     | Actualizar parcial                      |
-| `DELETE` | `/:id` | **204** | Borrar (sin body)                       |
+| Método   | Ruta      | Status  | Descripción                             |
+| -------- | --------- | ------- | --------------------------------------- |
+| `GET`    | `/`       | 200     | Lista (orden `sortOrder`, luego nombre) |
+| `POST`   | `/`       | 201     | Crear                                   |
+| `POST`   | `/import` | 201     | Crear varios servicios de una vez       |
+| `GET`    | `/:id`    | 200     | Detalle                                 |
+| `PATCH`  | `/:id`    | 200     | Actualizar parcial                      |
+| `DELETE` | `/:id`    | **204** | Borrar (sin body)                       |
 
 **Ítem (response)**
 
@@ -542,6 +543,41 @@ Base: `/api/catalog`
 - `currency`, `isAvailable`, `sortOrder`, `description`: opcionales al crear
 - Default de moneda en backend si se omite: `MXN`
 - `description` omitido o `null` permitido
+
+**Importar — `POST /api/catalog/import` → 201**
+
+Crea varios servicios y los **agrega** al catálogo actual. No borra ni reemplaza los que ya existen. El `businessId` sale del JWT.
+
+El backend no recibe CSV, Excel ni PDF. El panel parsea la plantilla y manda JSON:
+
+```json
+{
+  "items": [
+    {
+      "name": "Corte clásico",
+      "description": "Corte con lavado",
+      "price": 250,
+      "currency": "MXN",
+      "durationMinutes": 30,
+      "isAvailable": true,
+      "sortOrder": 1
+    },
+    {
+      "name": "Barba",
+      "price": 150.5,
+      "durationMinutes": 20
+    }
+  ]
+}
+```
+
+- `items`: arreglo de 1 a 100 servicios
+- Cada ítem usa las mismas reglas que `POST /api/catalog`
+- Si una fila es inválida, la respuesta es **400** `VALIDATION_ERROR` y no se crea ningún servicio del lote
+- Nombres duplicados se permiten
+- Response: arreglo de ítems creados, mismo shape que `GET /api/catalog` (`price` como string, ej. `"250.00"`)
+
+Horarios y textos no se importan por esta ruta. Siguen en `PATCH /api/business`.
 
 **Actualizar — body:** al menos un campo de los mismos (parcial).
 
@@ -774,6 +810,7 @@ PATCH  /api/business/bot
 
 GET    /api/catalog
 POST   /api/catalog
+POST   /api/catalog/import
 GET    /api/catalog/:id
 PATCH  /api/catalog/:id
 DELETE /api/catalog/:id

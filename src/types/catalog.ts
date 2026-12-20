@@ -18,6 +18,15 @@ export const createCatalogItemSchema = z.object({
 
 export type CreateCatalogItemBody = z.infer<typeof createCatalogItemSchema>;
 
+export const importCatalogSchema = z.object({
+  items: z
+    .array(createCatalogItemSchema)
+    .min(1, 'Debes enviar al menos un servicio')
+    .max(100, 'Puedes importar como máximo 100 servicios'),
+});
+
+export type ImportCatalogBody = z.infer<typeof importCatalogSchema>;
+
 export const updateCatalogItemSchema = z
   .object({
     name: z.string().min(1).optional(),
