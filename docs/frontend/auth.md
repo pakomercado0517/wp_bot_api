@@ -220,7 +220,7 @@ Autenticado. Pide cambiar el correo de acceso. El login sigue siendo el correo a
 
 **Response:** `{ "message": "Te enviamos un enlace para confirmar el correo nuevo." }`
 
-`GET /api/users/me` pasa a incluir `pendingEmail` con ese correo. El enlace del correo apunta a `{APP_URL}/confirm-email?token=…` y vence a las 24 horas. Un pedido nuevo invalida el enlace anterior.
+`GET /api/users/me` pasa a incluir `pendingEmail` con ese correo. El enlace del correo apunta a `{PANEL_URL}/confirm-email?token=…` y vence a las 24 horas. Un pedido nuevo invalida el enlace anterior.
 
 | Status | Código | Cuándo |
 |--------|--------|--------|
@@ -246,7 +246,7 @@ Autenticado. Pide cambiar el correo de acceso. El login sigue siendo el correo a
 
 **Response:** `{ "message": "Si el correo existe y no está verificado, recibirás un nuevo enlace." }`
 
-Los enlaces de los correos apuntan a `{APP_URL}/verify-email?token=…`, `{APP_URL}/reset-password?token=…` y `{APP_URL}/confirm-email?token=…`. El cliente lee `token` de la query y lo manda en el body.
+Los enlaces de los correos apuntan a `{PANEL_URL}/verify-email?token=…`, `{PANEL_URL}/reset-password?token=…` y `{PANEL_URL}/confirm-email?token=…`. El cliente lee `token` de la query y lo manda en el body.
 
 ---
 

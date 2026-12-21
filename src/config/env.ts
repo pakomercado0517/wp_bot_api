@@ -4,7 +4,7 @@ import { z } from 'zod';
 loadEnv();
 
 /** Default de desarrollo. En production hay que fijar la URL pública del panel. */
-export const DEFAULT_APP_URL = 'http://localhost:5173';
+export const DEFAULT_PANEL_URL = 'http://localhost:5173';
 
 export const envSchema = z
   .object({
@@ -39,11 +39,12 @@ export const envSchema = z
       .min(16, 'WHATSAPP_VERIFY_TOKEN must be at least 16 characters')
       .optional(),
     PANEL_ORIGIN: z.string().url('PANEL_ORIGIN must be a valid URL').optional(),
+    /** URL pública del panel. Los enlaces de los correos apuntan aquí, no al API. */
+    PANEL_URL: z.string().url('PANEL_URL must be a valid URL').default(DEFAULT_PANEL_URL),
     /** Clave de la API transaccional de Brevo. Va en el header `api-key`. */
     BREVO_API_KEY: z.string().min(1).optional(),
     EMAIL_FROM: z.string().email().optional(),
     BREVO_SENDER_NAME: z.string().min(1).optional(),
-    APP_URL: z.string().url().default(DEFAULT_APP_URL),
     /** Saltos de proxy de confianza, `true`/`false`, o lista de IPs. Vacío = no confiar. */
     TRUST_PROXY: z.string().min(1).optional(),
     /** Origen público del API. Evolution llama ahí el webhook al escanear el QR. */
@@ -111,11 +112,22 @@ export const envSchema = z
       });
     }
 
-    if (data.APP_URL === DEFAULT_APP_URL) {
+    if (data.PANEL_URL === DEFAULT_PANEL_URL) {
       ctx.addIssue({
         code: 'custom',
-        path: ['APP_URL'],
-        message: 'APP_URL must be the public panel URL in production',
+        path: ['PANEL_URL'],
+        message: 'PANEL_URL must be the public panel URL in production',
+      });
+    }
+
+    if (
+      data.PANEL_ORIGIN !== undefined &&
+      new URL(data.PANEL_URL).origin !== new URL(data.PANEL_ORIGIN).origin
+    ) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['PANEL_URL'],
+        message: 'PANEL_URL must match PANEL_ORIGIN in production',
       });
     }
   });

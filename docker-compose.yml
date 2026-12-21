@@ -77,7 +77,7 @@ services:
       OPERATOR_ACCESS_KEY: ${OPERATOR_ACCESS_KEY:?OPERATOR_ACCESS_KEY is required}
       WHATSAPP_PROVIDER: evolution
       PANEL_ORIGIN: ${PANEL_ORIGIN:?PANEL_ORIGIN is required}
-      APP_URL: ${APP_URL:?APP_URL is required}
+      PANEL_URL: ${PANEL_URL:?PANEL_URL is required}
       BREVO_API_KEY: ${BREVO_API_KEY:?BREVO_API_KEY is required}
       EMAIL_FROM: ${EMAIL_FROM:?EMAIL_FROM is required}
       BREVO_SENDER_NAME: ${BREVO_SENDER_NAME:?BREVO_SENDER_NAME is required}

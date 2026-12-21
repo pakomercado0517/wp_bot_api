@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_APP_URL, envSchema } from '../src/config/env.js';
+import { DEFAULT_PANEL_URL, envSchema } from '../src/config/env.js';
 
 const productionBase = {
   NODE_ENV: 'production',
@@ -13,7 +13,7 @@ const productionBase = {
   BREVO_API_KEY: 'xkeysib-test-key',
   EMAIL_FROM: 'bot@example.com',
   BREVO_SENDER_NAME: 'WP Bot',
-  APP_URL: 'https://panel.example.com',
+  PANEL_URL: 'https://panel.example.com',
 };
 
 function issuePaths(input: Record<string, string>): string[] {
@@ -30,7 +30,7 @@ describe('envSchema production', () => {
     expect(result.success).toBe(true);
   });
 
-  it('rejects production without Brevo, sender, or a public APP_URL', () => {
+  it('rejects production without Brevo, sender, or a public PANEL_URL', () => {
     const withoutBrevo = { ...productionBase };
     delete withoutBrevo.BREVO_API_KEY;
     expect(issuePaths(withoutBrevo)).toContain('BREVO_API_KEY');
@@ -43,9 +43,14 @@ describe('envSchema production', () => {
     delete withoutSenderName.BREVO_SENDER_NAME;
     expect(issuePaths(withoutSenderName)).toContain('BREVO_SENDER_NAME');
 
-    const { APP_URL: _appUrl, ...withoutAppUrl } = productionBase;
-    expect(issuePaths(withoutAppUrl)).toContain('APP_URL');
-    expect(issuePaths({ ...productionBase, APP_URL: DEFAULT_APP_URL })).toContain('APP_URL');
+    const { PANEL_URL: _panelUrl, ...withoutPanelUrl } = productionBase;
+    expect(issuePaths(withoutPanelUrl)).toContain('PANEL_URL');
+    expect(issuePaths({ ...productionBase, PANEL_URL: DEFAULT_PANEL_URL })).toContain(
+      'PANEL_URL',
+    );
+    expect(
+      issuePaths({ ...productionBase, PANEL_URL: 'https://api.example.com' }),
+    ).toContain('PANEL_URL');
   });
 
   it('requires Meta settings when the provider is meta', () => {
@@ -96,7 +101,7 @@ describe('envSchema production', () => {
     });
     expect(result.success).toBe(true);
     if (result.success) {
-      expect(result.data.APP_URL).toBe(DEFAULT_APP_URL);
+      expect(result.data.PANEL_URL).toBe(DEFAULT_PANEL_URL);
       expect(result.data.TRUST_PROXY).toBeUndefined();
     }
   });
