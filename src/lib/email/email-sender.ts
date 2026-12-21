@@ -19,37 +19,66 @@ export type SendWhatsappDisconnectedEmailInput = {
   businessName: string;
 };
 
+export type SendAppointmentConfirmedEmailInput = {
+  to: string;
+  name: string;
+  businessName: string;
+  serviceName: string;
+  staffName: string;
+  whenLabel: string;
+};
+
 export interface EmailSender {
   sendVerificationEmail(input: SendVerificationEmailInput): Promise<void>;
   sendPasswordResetEmail(input: SendPasswordResetEmailInput): Promise<void>;
   sendWhatsappDisconnectedEmail(
     input: SendWhatsappDisconnectedEmailInput,
   ): Promise<void>;
+  sendAppointmentConfirmedEmail(
+    input: SendAppointmentConfirmedEmailInput,
+  ): Promise<void>;
 }
 
-async function sendViaResend(payload: {
+function canSendEmail(): boolean {
+  return (
+    env.BREVO_API_KEY !== undefined &&
+    env.EMAIL_FROM !== undefined &&
+    env.BREVO_SENDER_NAME !== undefined
+  );
+}
+
+async function sendViaBrevo(payload: {
   to: string;
+  toName: string;
   subject: string;
   html: string;
 }): Promise<boolean> {
-  const response = await fetch('https://api.resend.com/emails', {
+  const apiKey = env.BREVO_API_KEY;
+  const fromEmail = env.EMAIL_FROM;
+  const fromName = env.BREVO_SENDER_NAME;
+  if (apiKey === undefined || fromEmail === undefined || fromName === undefined) {
+    return false;
+  }
+
+  const response = await fetch('https://api.brevo.com/v3/smtp/email', {
     method: 'POST',
     headers: {
-      Authorization: `Bearer ${env.RESEND_API_KEY}`,
+      'api-key': apiKey,
+      accept: 'application/json',
       'Content-Type': 'application/json',
     },
     body: JSON.stringify({
-      from: env.EMAIL_FROM,
-      to: [payload.to],
+      sender: { name: fromName, email: fromEmail },
+      to: [{ email: payload.to, name: payload.toName }],
       subject: payload.subject,
-      html: payload.html,
+      htmlContent: payload.html,
     }),
   });
 
   if (!response.ok) {
     logger.error(
       { status: response.status, to: payload.to },
-      'Error al enviar correo vía Resend',
+      'Error al enviar correo vía Brevo',
     );
     return false;
   }
@@ -69,11 +98,12 @@ class DefaultEmailSender implements EmailSender {
   async sendVerificationEmail(input: SendVerificationEmailInput): Promise<void> {
     const verifyUrl = `${env.APP_URL}/verify-email?token=${encodeURIComponent(input.token)}`;
 
-    if (env.RESEND_API_KEY && env.EMAIL_FROM) {
-      await sendViaResend({
+    if (canSendEmail()) {
+      await sendViaBrevo({
         to: input.to,
+        toName: input.name,
         subject: 'Verifica tu correo electrónico',
-        html: `<p>Hola ${input.name},</p><p>Verifica tu correo haciendo clic aquí: <a href="${verifyUrl}">${verifyUrl}</a></p>`,
+        html: `<p>Hola ${escapeHtml(input.name)},</p><p>Verifica tu correo haciendo clic aquí: <a href="${verifyUrl}">${verifyUrl}</a></p>`,
       });
       return;
     }
@@ -89,11 +119,12 @@ class DefaultEmailSender implements EmailSender {
   async sendPasswordResetEmail(input: SendPasswordResetEmailInput): Promise<void> {
     const resetUrl = `${env.APP_URL}/reset-password?token=${encodeURIComponent(input.token)}`;
 
-    if (env.RESEND_API_KEY && env.EMAIL_FROM) {
-      await sendViaResend({
+    if (canSendEmail()) {
+      await sendViaBrevo({
         to: input.to,
+        toName: input.name,
         subject: 'Recupera tu contraseña',
-        html: `<p>Hola ${input.name},</p><p>Restablece tu contraseña aquí: <a href="${resetUrl}">${resetUrl}</a></p>`,
+        html: `<p>Hola ${escapeHtml(input.name)},</p><p>Restablece tu contraseña aquí: <a href="${resetUrl}">${resetUrl}</a></p>`,
       });
       return;
     }
@@ -113,9 +144,10 @@ class DefaultEmailSender implements EmailSender {
     const name = escapeHtml(input.name);
     const panelUrl = env.APP_URL;
 
-    if (env.RESEND_API_KEY && env.EMAIL_FROM) {
-      const sent = await sendViaResend({
+    if (canSendEmail()) {
+      const sent = await sendViaBrevo({
         to: input.to,
+        toName: input.name,
         subject: 'WhatsApp se desconectó',
         html: `<p>Hola ${name},</p><p>WhatsApp de ${businessName} se desconectó. Vuelve a conectarlo desde el panel: <a href="${panelUrl}">${panelUrl}</a></p>`,
       });
@@ -134,6 +166,37 @@ class DefaultEmailSender implements EmailSender {
     }
 
     throw new Error('No se pudo enviar el aviso de desconexión');
+  }
+
+  async sendAppointmentConfirmedEmail(
+    input: SendAppointmentConfirmedEmailInput,
+  ): Promise<void> {
+    const name = escapeHtml(input.name);
+    const businessName = escapeHtml(input.businessName);
+    const serviceName = escapeHtml(input.serviceName);
+    const staffName = escapeHtml(input.staffName);
+    const whenLabel = escapeHtml(input.whenLabel);
+    const panelUrl = `${env.APP_URL}/panel/agenda`;
+
+    if (canSendEmail()) {
+      const sent = await sendViaBrevo({
+        to: input.to,
+        toName: input.name,
+        subject: 'Nueva reservación',
+        html: `<p>Hola ${name},</p><p>Hay una nueva reservación en ${businessName}.</p><p>Servicio: ${serviceName}<br>Con: ${staffName}<br>Cuándo: ${whenLabel}</p><p>Revisa la agenda en el panel: <a href="${panelUrl}">${panelUrl}</a></p>`,
+      });
+      if (!sent) {
+        throw new Error('No se pudo enviar el aviso de cita');
+      }
+      return;
+    }
+
+    if (env.NODE_ENV !== 'production') {
+      logger.info({ to: input.to }, 'Aviso de cita (modo desarrollo)');
+      return;
+    }
+
+    throw new Error('No se pudo enviar el aviso de cita');
   }
 }
 

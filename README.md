@@ -16,7 +16,7 @@ Cada usuario autenticado pertenece a un `businessId`. Ese id sale del JWT o de l
 - Express 5, Zod, Pino, Luxon, bcrypt, JWT
 - PostgreSQL + Prisma 7 (`@prisma/adapter-pg`)
 - WhatsApp: Evolution API o Meta Cloud API (`WHATSAPP_PROVIDER`)
-- Correo (producción): Resend
+- Correo (producción): Brevo
 - Tests: Vitest + Supertest
 
 ## Requisitos
@@ -112,7 +112,7 @@ El compose levanta Postgres 18 (bases `wp_bot` y `evolution`), Redis 7, Evolutio
 
    - `POSTGRES_PASSWORD` (sin `@`, `:`, `/` ni espacios: el compose la mete en la URL)
    - `PANEL_ORIGIN` y `APP_URL` con la URL pública del panel (`APP_URL` no puede ser `http://localhost:5173`)
-   - `RESEND_API_KEY` y `EMAIL_FROM`
+   - `BREVO_API_KEY`, `EMAIL_FROM` y `BREVO_SENDER_NAME`
    - `TRUST_PROXY=1` si hay nginx o Cloudflare delante; sin proxy, `TRUST_PROXY=0`
    - `EVOLUTION_SERVER_URL` si Evolution se abre por un dominio distinto de `http://localhost:8080`
 

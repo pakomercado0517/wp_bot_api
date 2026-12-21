@@ -614,4 +614,152 @@ describe('POST /webhooks/evolution/:secret', () => {
       }
     }
   });
+
+  async function prepareBookingConfirmation(): Promise<{
+    productId: string;
+    staffId: string;
+  }> {
+    const owner = await prisma.user.findFirst({
+      where: { businessId, role: 'OWNER' },
+      select: { id: true },
+    });
+    if (!owner) {
+      await prisma.user.create({
+        data: {
+          businessId,
+          email: `booking-${businessId}@example.test`,
+          passwordHash: 'not-used',
+          name: 'Dueño',
+          role: 'OWNER',
+        },
+      });
+    }
+
+    const product = await prisma.productService.create({
+      data: {
+        businessId,
+        name: 'Corte aviso',
+        price: 100,
+        durationMinutes: 30,
+        isAvailable: true,
+      },
+      select: { id: true, name: true },
+    });
+    const person = await prisma.staff.create({
+      data: {
+        businessId,
+        name: 'Ana Aviso',
+        isActive: true,
+      },
+      select: { id: true, name: true },
+    });
+    const startsAt = DateTime.fromObject(
+      { year: 2027, month: 6, day: 7, hour: 11 },
+      { zone: 'America/Mexico_City' },
+    )
+      .toUTC()
+      .toISO();
+    if (startsAt === null) {
+      throw new Error('Fecha de prueba inválida');
+    }
+
+    const customer = await prisma.customer.create({
+      data: {
+        businessId,
+        phoneNumber: TEST_PHONE,
+        name: 'Cliente Prueba',
+      },
+      select: { id: true },
+    });
+    await prisma.conversation.create({
+      data: {
+        businessId,
+        customerId: customer.id,
+        handoffStatus: 'BOT_HANDLING',
+        flowStep: 'BOOK_CONFIRM',
+        flowContext: {
+          productServiceId: product.id,
+          productName: product.name,
+          durationMinutes: 30,
+          staffId: person.id,
+          staffName: person.name,
+          selectedDate: '2027-06-07',
+          selectedSlotStartsAt: startsAt,
+        },
+        lastMessageAt: DateTime.utc().toJSDate(),
+      },
+    });
+
+    return { productId: product.id, staffId: person.id };
+  }
+
+  async function removeBookingFixtures(productId: string, staffId: string): Promise<void> {
+    await prisma.appointment.deleteMany({ where: { productServiceId: productId } });
+    await prisma.productService.delete({ where: { id: productId } });
+    await prisma.staff.delete({ where: { id: staffId } });
+  }
+
+  it('emails the owner once when a booking is confirmed', async () => {
+    const fixtures = await prepareBookingConfirmation();
+    const sendBooking = vi
+      .spyOn(emailSender, 'sendAppointmentConfirmedEmail')
+      .mockResolvedValue();
+    sendTextMock.mockResolvedValue({ whatsappMessageId: 'bot-booking-1' });
+
+    try {
+      const response = await request(app)
+        .post(`/webhooks/evolution/${WEBHOOK_SECRET}`)
+        .send(textPayload({ messageId: 'msg-book-confirm', text: '1' }));
+
+      expect(response.status).toBe(200);
+      expect(response.body).toEqual({ status: 'processed' });
+      expect(sendTextMock).toHaveBeenCalledOnce();
+      expect(sendTextMock.mock.calls[0]?.[0]?.text).toContain('quedó agendada');
+      expect(sendBooking).toHaveBeenCalledOnce();
+      const notice = sendBooking.mock.calls[0]?.[0];
+      expect(notice).toMatchObject({
+        serviceName: 'Corte aviso',
+        staffName: 'Ana Aviso',
+      });
+      expect(JSON.stringify(notice)).not.toContain(TEST_PHONE);
+
+      const repeated = await request(app)
+        .post(`/webhooks/evolution/${WEBHOOK_SECRET}`)
+        .send(textPayload({ messageId: 'msg-book-confirm', text: '1' }));
+      expect(repeated.status).toBe(200);
+      expect(repeated.body).toEqual({ status: 'duplicate' });
+      expect(sendBooking).toHaveBeenCalledOnce();
+    } finally {
+      sendBooking.mockRestore();
+      await removeBookingFixtures(fixtures.productId, fixtures.staffId);
+    }
+  });
+
+  it('still confirms the booking to the customer when the owner email fails', async () => {
+    const fixtures = await prepareBookingConfirmation();
+    const sendBooking = vi
+      .spyOn(emailSender, 'sendAppointmentConfirmedEmail')
+      .mockRejectedValue(new Error('brevo down'));
+    sendTextMock.mockResolvedValue({ whatsappMessageId: 'bot-booking-fail' });
+
+    try {
+      const response = await request(app)
+        .post(`/webhooks/evolution/${WEBHOOK_SECRET}`)
+        .send(textPayload({ messageId: 'msg-book-email-fail', text: '1' }));
+
+      expect(response.status).toBe(200);
+      expect(response.body).toEqual({ status: 'processed' });
+      expect(sendBooking).toHaveBeenCalledOnce();
+      expect(sendTextMock).toHaveBeenCalledOnce();
+      expect(sendTextMock.mock.calls[0]?.[0]?.text).toContain('quedó agendada');
+
+      const saved = await prisma.appointment.count({
+        where: { productServiceId: fixtures.productId, status: 'CONFIRMED' },
+      });
+      expect(saved).toBe(1);
+    } finally {
+      sendBooking.mockRestore();
+      await removeBookingFixtures(fixtures.productId, fixtures.staffId);
+    }
+  });
 });

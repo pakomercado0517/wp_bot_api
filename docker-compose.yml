@@ -78,8 +78,9 @@ services:
       WHATSAPP_PROVIDER: evolution
       PANEL_ORIGIN: ${PANEL_ORIGIN:?PANEL_ORIGIN is required}
       APP_URL: ${APP_URL:?APP_URL is required}
-      RESEND_API_KEY: ${RESEND_API_KEY:?RESEND_API_KEY is required}
+      BREVO_API_KEY: ${BREVO_API_KEY:?BREVO_API_KEY is required}
       EMAIL_FROM: ${EMAIL_FROM:?EMAIL_FROM is required}
+      BREVO_SENDER_NAME: ${BREVO_SENDER_NAME:?BREVO_SENDER_NAME is required}
       API_PUBLIC_URL: ${API_PUBLIC_URL:-}
       # 1 si hay nginx o Cloudflare delante. Sin proxy, usa 0.
       TRUST_PROXY: ${TRUST_PROXY:-1}

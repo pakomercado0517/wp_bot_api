@@ -39,8 +39,10 @@ export const envSchema = z
       .min(16, 'WHATSAPP_VERIFY_TOKEN must be at least 16 characters')
       .optional(),
     PANEL_ORIGIN: z.string().url('PANEL_ORIGIN must be a valid URL').optional(),
-    RESEND_API_KEY: z.string().min(1).optional(),
+    /** Clave de la API transaccional de Brevo. Va en el header `api-key`. */
+    BREVO_API_KEY: z.string().min(1).optional(),
     EMAIL_FROM: z.string().email().optional(),
+    BREVO_SENDER_NAME: z.string().min(1).optional(),
     APP_URL: z.string().url().default(DEFAULT_APP_URL),
     /** Saltos de proxy de confianza, `true`/`false`, o lista de IPs. Vacío = no confiar. */
     TRUST_PROXY: z.string().min(1).optional(),
@@ -85,11 +87,11 @@ export const envSchema = z
       });
     }
 
-    if (data.RESEND_API_KEY === undefined) {
+    if (data.BREVO_API_KEY === undefined) {
       ctx.addIssue({
         code: 'custom',
-        path: ['RESEND_API_KEY'],
-        message: 'RESEND_API_KEY is required in production',
+        path: ['BREVO_API_KEY'],
+        message: 'BREVO_API_KEY is required in production',
       });
     }
 
@@ -98,6 +100,14 @@ export const envSchema = z
         code: 'custom',
         path: ['EMAIL_FROM'],
         message: 'EMAIL_FROM is required in production',
+      });
+    }
+
+    if (data.BREVO_SENDER_NAME === undefined) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['BREVO_SENDER_NAME'],
+        message: 'BREVO_SENDER_NAME is required in production',
       });
     }
 
