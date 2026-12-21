@@ -72,6 +72,13 @@ export const resendVerificationSchema = z.object({
 
 export type ResendVerificationBody = z.infer<typeof resendVerificationSchema>;
 
+export const changeEmailSchema = z.object({
+  email: z.string().email('Email inválido'),
+  password: z.string().min(8, 'La contraseña debe tener al menos 8 caracteres'),
+});
+
+export type ChangeEmailBody = z.infer<typeof changeEmailSchema>;
+
 export type AuthUser = {
   id: string;
   businessId: string;
@@ -79,6 +86,7 @@ export type AuthUser = {
   name: string;
   role: UserRole;
   emailVerified: boolean;
+  pendingEmail: string | null;
 };
 
 export type AuthTokenResponse = {

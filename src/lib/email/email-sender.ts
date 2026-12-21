@@ -19,6 +19,12 @@ export type SendWhatsappDisconnectedEmailInput = {
   businessName: string;
 };
 
+export type SendEmailChangeEmailInput = {
+  to: string;
+  name: string;
+  token: string;
+};
+
 export type SendAppointmentConfirmedEmailInput = {
   to: string;
   name: string;
@@ -34,6 +40,7 @@ export interface EmailSender {
   sendWhatsappDisconnectedEmail(
     input: SendWhatsappDisconnectedEmailInput,
   ): Promise<void>;
+  sendEmailChangeEmail(input: SendEmailChangeEmailInput): Promise<void>;
   sendAppointmentConfirmedEmail(
     input: SendAppointmentConfirmedEmailInput,
   ): Promise<void>;
@@ -166,6 +173,27 @@ class DefaultEmailSender implements EmailSender {
     }
 
     throw new Error('No se pudo enviar el aviso de desconexión');
+  }
+
+  async sendEmailChangeEmail(input: SendEmailChangeEmailInput): Promise<void> {
+    const confirmUrl = `${env.APP_URL}/confirm-email?token=${encodeURIComponent(input.token)}`;
+
+    if (canSendEmail()) {
+      await sendViaBrevo({
+        to: input.to,
+        toName: input.name,
+        subject: 'Confirma tu nuevo correo',
+        html: `<p>Hola ${escapeHtml(input.name)},</p><p>Confirma este correo para usarlo al iniciar sesión: <a href="${confirmUrl}">${confirmUrl}</a></p>`,
+      });
+      return;
+    }
+
+    if (env.NODE_ENV !== 'production') {
+      logger.info(
+        { to: input.to, confirmUrl },
+        'Email de cambio de correo (modo desarrollo)',
+      );
+    }
   }
 
   async sendAppointmentConfirmedEmail(

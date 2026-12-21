@@ -20,6 +20,7 @@ import type {
   ResendVerificationBody,
   ResetPasswordBody,
   VerifyEmailBody,
+  ChangeEmailBody,
 } from '../../types/auth.js';
 
 const userSelect = {
@@ -29,6 +30,7 @@ const userSelect = {
   name: true,
   role: true,
   emailVerifiedAt: true,
+  pendingEmail: true,
 } as const;
 
 type SelectedUser = {
@@ -38,6 +40,7 @@ type SelectedUser = {
   name: string;
   role: AuthUser['role'];
   emailVerifiedAt: Date | null;
+  pendingEmail: string | null;
 };
 
 const REFRESH_TOKEN_DAYS = 30;
@@ -68,6 +71,7 @@ function toAuthUser(user: SelectedUser): AuthUser {
     name: user.name,
     role: user.role,
     emailVerified: user.emailVerifiedAt !== null,
+    pendingEmail: user.pendingEmail,
   };
 }
 
@@ -451,4 +455,162 @@ export async function resendVerificationService(
   return {
     message: 'Si el correo existe y no está verificado, recibirás un nuevo enlace.',
   };
+}
+
+const EMAIL_CHANGE_HOURS = 24;
+
+export async function requestEmailChangeService(
+  userId: string,
+  input: ChangeEmailBody,
+): Promise<MessageResponse> {
+  const user = await prisma.user.findUnique({
+    where: { id: userId },
+    select: { id: true, email: true, name: true, passwordHash: true },
+  });
+
+  if (!user) {
+    throw new AppError('Usuario no encontrado', 404, 'USER_NOT_FOUND');
+  }
+
+  const passwordMatches = await bcrypt.compare(input.password, user.passwordHash);
+  if (!passwordMatches) {
+    throw new AppError('Credenciales inválidas', 401, 'INVALID_CREDENTIALS');
+  }
+
+  const nextEmail = input.email.trim();
+  if (nextEmail.toLowerCase() === user.email.toLowerCase()) {
+    throw new AppError('El correo nuevo es el actual', 400, 'EMAIL_UNCHANGED');
+  }
+
+  const taken = await prisma.user.findFirst({
+    where: {
+      id: { not: user.id },
+      OR: [
+        { email: { equals: nextEmail, mode: 'insensitive' } },
+        { pendingEmail: { equals: nextEmail, mode: 'insensitive' } },
+      ],
+    },
+    select: { id: true },
+  });
+  if (taken) {
+    throw new AppError('El email ya está registrado', 409, 'EMAIL_TAKEN');
+  }
+
+  const rawToken = generateOpaqueToken();
+  const now = DateTime.utc();
+
+  try {
+    await prisma.$transaction(async (tx) => {
+      await tx.authActionToken.updateMany({
+        where: { userId: user.id, type: 'EMAIL_CHANGE', usedAt: null },
+        data: { usedAt: now.toJSDate() },
+      });
+      await tx.user.update({
+        where: { id: user.id },
+        data: { pendingEmail: nextEmail },
+      });
+      await tx.authActionToken.create({
+        data: {
+          userId: user.id,
+          type: 'EMAIL_CHANGE',
+          tokenHash: hashToken(rawToken),
+          expiresAt: now.plus({ hours: EMAIL_CHANGE_HOURS }).toJSDate(),
+        },
+      });
+    });
+  } catch (err) {
+    if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
+      throw new AppError('El email ya está registrado', 409, 'EMAIL_TAKEN');
+    }
+    throw err;
+  }
+
+  try {
+    await emailSender.sendEmailChangeEmail({
+      to: nextEmail,
+      name: user.name,
+      token: rawToken,
+    });
+  } catch (emailErr) {
+    logger.error({ err: emailErr, userId: user.id }, 'Fallo al enviar correo de cambio');
+  }
+
+  logger.info({ userId: user.id }, 'Cambio de correo solicitado');
+  return { message: 'Te enviamos un enlace para confirmar el correo nuevo.' };
+}
+
+export async function confirmEmailChangeService(
+  input: VerifyEmailBody,
+): Promise<MessageResponse> {
+  const tokenHash = hashToken(input.token);
+  const actionToken = await prisma.authActionToken.findUnique({
+    where: { tokenHash },
+    select: {
+      id: true,
+      userId: true,
+      type: true,
+      expiresAt: true,
+      usedAt: true,
+      user: { select: { pendingEmail: true } },
+    },
+  });
+
+  const now = DateTime.utc();
+  const pendingEmail = actionToken?.user.pendingEmail ?? null;
+  if (
+    !actionToken ||
+    actionToken.type !== 'EMAIL_CHANGE' ||
+    actionToken.usedAt !== null ||
+    pendingEmail === null ||
+    DateTime.fromJSDate(actionToken.expiresAt, { zone: 'utc' }) <= now
+  ) {
+    throw new AppError('Token inválido o expirado', 400, 'INVALID_ACTION_TOKEN');
+  }
+
+  const taken = await prisma.user.findFirst({
+    where: {
+      id: { not: actionToken.userId },
+      OR: [
+        { email: { equals: pendingEmail, mode: 'insensitive' } },
+        { pendingEmail: { equals: pendingEmail, mode: 'insensitive' } },
+      ],
+    },
+    select: { id: true },
+  });
+  if (taken) {
+    throw new AppError('El email ya está registrado', 409, 'EMAIL_TAKEN');
+  }
+
+  try {
+    await prisma.$transaction(async (tx) => {
+      await tx.user.update({
+        where: { id: actionToken.userId },
+        data: {
+          email: pendingEmail,
+          pendingEmail: null,
+          emailVerifiedAt: now.toJSDate(),
+        },
+      });
+      await tx.authActionToken.update({
+        where: { id: actionToken.id },
+        data: { usedAt: now.toJSDate() },
+      });
+      await tx.authActionToken.updateMany({
+        where: {
+          userId: actionToken.userId,
+          type: 'EMAIL_VERIFICATION',
+          usedAt: null,
+        },
+        data: { usedAt: now.toJSDate() },
+      });
+    });
+  } catch (err) {
+    if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
+      throw new AppError('El email ya está registrado', 409, 'EMAIL_TAKEN');
+    }
+    throw err;
+  }
+
+  logger.info({ userId: actionToken.userId }, 'Correo de acceso actualizado');
+  return { message: 'Correo actualizado correctamente' };
 }

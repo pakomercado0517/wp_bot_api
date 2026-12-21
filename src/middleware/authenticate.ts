@@ -58,6 +58,7 @@ export const authenticate: RequestHandler = asyncHandler(
         name: true,
         role: true,
         emailVerifiedAt: true,
+        pendingEmail: true,
       },
     });
 
@@ -72,6 +73,7 @@ export const authenticate: RequestHandler = asyncHandler(
       name: user.name,
       role: user.role,
       emailVerified: user.emailVerifiedAt !== null,
+      pendingEmail: user.pendingEmail,
     } satisfies AuthUser;
     next();
   },
