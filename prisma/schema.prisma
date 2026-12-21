@@ -57,6 +57,7 @@ enum UserRole {
 enum AuthActionTokenType {
   EMAIL_VERIFICATION
   PASSWORD_RESET
+  EMAIL_CHANGE
 }
 
 model Business {
@@ -128,6 +129,7 @@ model User {
   name            String
   role            UserRole  @default(OWNER)
   emailVerifiedAt DateTime? @map("email_verified_at") @db.Timestamptz
+  pendingEmail    String?   @unique @map("pending_email")
   createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz
   updatedAt       DateTime  @updatedAt @map("updated_at") @db.Timestamptz
 

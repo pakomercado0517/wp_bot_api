@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import rateLimit from 'express-rate-limit';
+import { env } from '../../config/env.js';
 import { requireOperatorKey } from '../../middleware/require-operator-key.js';
 import { validate } from '../../middleware/validate.js';
 import {
@@ -21,6 +22,7 @@ import {
   resendVerification,
   resetPassword,
   verifyEmail,
+  confirmEmailChange,
 } from './controller.js';
 
 export const authRouter: Router = Router();
@@ -28,6 +30,7 @@ export const authRouter: Router = Router();
 const authRateLimit = rateLimit({
   windowMs: 15 * 60 * 1000,
   limit: 10,
+  skip: () => env.NODE_ENV === 'test',
   standardHeaders: true,
   legacyHeaders: false,
   message: {
@@ -65,6 +68,12 @@ authRouter.post(
   authRateLimit,
   validate({ body: verifyEmailSchema }),
   verifyEmail,
+);
+authRouter.post(
+  '/confirm-email-change',
+  authRateLimit,
+  validate({ body: verifyEmailSchema }),
+  confirmEmailChange,
 );
 authRouter.post(
   '/resend-verification',

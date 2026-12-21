@@ -12,6 +12,7 @@ export async function getMeService(userId: string): Promise<AuthUser> {
       name: true,
       role: true,
       emailVerifiedAt: true,
+      pendingEmail: true,
     },
   });
 
@@ -26,5 +27,6 @@ export async function getMeService(userId: string): Promise<AuthUser> {
     name: user.name,
     role: user.role,
     emailVerified: user.emailVerifiedAt !== null,
+    pendingEmail: user.pendingEmail,
   };
 }

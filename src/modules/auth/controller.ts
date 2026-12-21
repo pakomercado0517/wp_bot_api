@@ -19,6 +19,7 @@ import {
   resendVerificationService,
   resetPasswordService,
   verifyEmailService,
+  confirmEmailChangeService,
 } from './service.js';
 
 export const register: RequestHandler = asyncHandler(
@@ -73,6 +74,14 @@ export const verifyEmail: RequestHandler = asyncHandler(
   async (req: Request, res: Response) => {
     const body = req.body as VerifyEmailBody;
     const response = await verifyEmailService(body);
+    res.status(200).json(response);
+  },
+);
+
+export const confirmEmailChange: RequestHandler = asyncHandler(
+  async (req: Request, res: Response) => {
+    const body = req.body as VerifyEmailBody;
+    const response = await confirmEmailChangeService(body);
     res.status(200).json(response);
   },
 );

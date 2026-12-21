@@ -278,4 +278,122 @@ describe('register & business endpoints', () => {
     verifySpy.mockRestore();
     resetSpy.mockRestore();
   });
+
+  it('changes the login email only after the new inbox confirms the link', async () => {
+    const emailApp = createApp();
+    const email = `change-${RUN_ID}@example.test`;
+    const nextEmail = `change-next-${RUN_ID}@example.test`;
+    const takenEmail = `change-taken-${RUN_ID}@example.test`;
+    const password = 'Password1';
+
+    const taken = await request(emailApp)
+      .post('/api/auth/register')
+      .set('X-Operator-Key', OPERATOR_KEY)
+      .send({
+        email: takenEmail,
+        password,
+        name: 'Ocupado',
+        businessName: 'Negocio Ocupado',
+      });
+    expect(taken.status).toBe(201);
+    createdBusinessIds.push((taken.body as AuthTokenResponse).user.businessId);
+
+    let firstToken = '';
+    let secondToken = '';
+    const changeSpy = vi
+      .spyOn(emailSender, 'sendEmailChangeEmail')
+      .mockImplementation(async (input) => {
+        if (firstToken.length === 0) {
+          firstToken = input.token;
+          return;
+        }
+        secondToken = input.token;
+      });
+
+    const regRes = await request(emailApp)
+      .post('/api/auth/register')
+      .set('X-Operator-Key', OPERATOR_KEY)
+      .send({
+        email,
+        password,
+        name: 'Ana',
+        businessName: 'Negocio Cambio',
+      });
+    expect(regRes.status).toBe(201);
+    const registered = regRes.body as AuthTokenResponse;
+    createdBusinessIds.push(registered.user.businessId);
+
+    const wrongPassword = await request(emailApp)
+      .post('/api/users/email')
+      .set('Authorization', `Bearer ${registered.accessToken}`)
+      .send({ email: nextEmail, password: 'WrongPass1' });
+    expect(wrongPassword.status).toBe(401);
+    expect(wrongPassword.body).toMatchObject({
+      error: { code: 'INVALID_CREDENTIALS' },
+    });
+
+    const stillSame = await prisma.user.findUnique({
+      where: { id: registered.user.id },
+      select: { email: true, pendingEmail: true },
+    });
+    expect(stillSame).toEqual({ email, pendingEmail: null });
+
+    const takenRes = await request(emailApp)
+      .post('/api/users/email')
+      .set('Authorization', `Bearer ${registered.accessToken}`)
+      .send({ email: takenEmail, password });
+    expect(takenRes.status).toBe(409);
+    expect(takenRes.body).toMatchObject({ error: { code: 'EMAIL_TAKEN' } });
+
+    const requested = await request(emailApp)
+      .post('/api/users/email')
+      .set('Authorization', `Bearer ${registered.accessToken}`)
+      .send({ email: nextEmail, password });
+    expect(requested.status).toBe(200);
+    expect(firstToken).toBeTruthy();
+
+    const pending = await request(emailApp)
+      .get('/api/users/me')
+      .set('Authorization', `Bearer ${registered.accessToken}`);
+    expect(pending.status).toBe(200);
+    expect(pending.body).toMatchObject({ email, pendingEmail: nextEmail });
+
+    const loginStillOld = await request(emailApp)
+      .post('/api/auth/login')
+      .send({ email, password });
+    expect(loginStillOld.status).toBe(200);
+
+    const replaced = await request(emailApp)
+      .post('/api/users/email')
+      .set('Authorization', `Bearer ${registered.accessToken}`)
+      .send({ email: `change-final-${RUN_ID}@example.test`, password });
+    expect(replaced.status).toBe(200);
+    expect(secondToken).toBeTruthy();
+    expect(secondToken).not.toBe(firstToken);
+
+    const stale = await request(emailApp)
+      .post('/api/auth/confirm-email-change')
+      .send({ token: firstToken });
+    expect(stale.status).toBe(400);
+    expect(stale.body).toMatchObject({ error: { code: 'INVALID_ACTION_TOKEN' } });
+
+    const confirmed = await request(emailApp)
+      .post('/api/auth/confirm-email-change')
+      .send({ token: secondToken });
+    expect(confirmed.status).toBe(200);
+
+    const loginNew = await request(emailApp)
+      .post('/api/auth/login')
+      .send({ email: `change-final-${RUN_ID}@example.test`, password });
+    expect(loginNew.status).toBe(200);
+    expect((loginNew.body as AuthTokenResponse).user.emailVerified).toBe(true);
+    expect((loginNew.body as AuthTokenResponse).user.pendingEmail).toBeNull();
+
+    const loginOld = await request(emailApp)
+      .post('/api/auth/login')
+      .send({ email, password });
+    expect(loginOld.status).toBe(401);
+
+    changeSpy.mockRestore();
+  });
 });

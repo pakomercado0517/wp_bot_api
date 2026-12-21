@@ -210,6 +210,34 @@ La contraseña nueva usa la misma política que el registro. **Response:** `{ "m
 
 El mismo `INVALID_ACTION_TOKEN` aplica si el token no sirve (vence a las 24 horas).
 
+### `POST /api/users/email` → **200**
+
+Autenticado. Pide cambiar el correo de acceso. El login sigue siendo el correo actual hasta que se confirme el enlace.
+
+```json
+{ "email": "nuevo@negocio.com", "password": "Demo1234!" }
+```
+
+**Response:** `{ "message": "Te enviamos un enlace para confirmar el correo nuevo." }`
+
+`GET /api/users/me` pasa a incluir `pendingEmail` con ese correo. El enlace del correo apunta a `{APP_URL}/confirm-email?token=…` y vence a las 24 horas. Un pedido nuevo invalida el enlace anterior.
+
+| Status | Código | Cuándo |
+|--------|--------|--------|
+| 400 | `EMAIL_UNCHANGED` | El correo nuevo es el actual |
+| 401 | `INVALID_CREDENTIALS` | La contraseña no coincide |
+| 409 | `EMAIL_TAKEN` | Otro usuario ya usa ese correo, o lo tiene pendiente |
+
+### `POST /api/auth/confirm-email-change` → **200**
+
+```json
+{ "token": "token-del-enlace" }
+```
+
+**Response:** `{ "message": "Correo actualizado correctamente" }`. El correo de login pasa a ser el pendiente, queda verificado y `pendingEmail` vuelve a `null`.
+
+`INVALID_ACTION_TOKEN` si el token no es de cambio, ya se usó, venció o ya no hay correo pendiente. `EMAIL_TAKEN` si ese correo lo tomó otra cuenta antes de confirmar.
+
 ### `POST /api/auth/resend-verification` → **200**
 
 ```json
@@ -218,7 +246,7 @@ El mismo `INVALID_ACTION_TOKEN` aplica si el token no sirve (vence a las 24 hora
 
 **Response:** `{ "message": "Si el correo existe y no está verificado, recibirás un nuevo enlace." }`
 
-Los enlaces de los correos apuntan a `{APP_URL}/verify-email?token=…` y `{APP_URL}/reset-password?token=…`. El cliente lee `token` de la query y lo manda en el body.
+Los enlaces de los correos apuntan a `{APP_URL}/verify-email?token=…`, `{APP_URL}/reset-password?token=…` y `{APP_URL}/confirm-email?token=…`. El cliente lee `token` de la query y lo manda en el body.
 
 ---
 
@@ -227,7 +255,7 @@ Los enlaces de los correos apuntan a `{APP_URL}/verify-email?token=…` y `{APP_
 | Ámbito | Límite | Ventana |
 |--------|--------|---------|
 | Global `/api/*` | 100 peticiones / IP | 15 min |
-| Auth: `register`, `login`, `refresh`, `forgot-password`, `reset-password`, `verify-email`, `resend-verification` | **10** peticiones / IP | 15 min |
+| Auth: `register`, `login`, `refresh`, `forgot-password`, `reset-password`, `verify-email`, `confirm-email-change`, `resend-verification`, `POST /api/users/email` | **10** peticiones / IP | 15 min |
 
 `POST /api/auth/logout` no tiene el límite de 10. Solo entra en el global de `/api`.
 
@@ -296,7 +324,8 @@ Muestra `fieldErrors` junto a cada input del formulario.
   "email": "demo@barberia.test",
   "name": "Dueño Demo",
   "role": "OWNER",
-  "emailVerified": true
+  "emailVerified": true,
+  "pendingEmail": null
 }
 ```
 
