@@ -10,8 +10,9 @@ const productionBase = {
   EVOLUTION_API_KEY: 'evolution-key',
   OPERATOR_ACCESS_KEY: 'operator-access-key-at-least-32!',
   PANEL_ORIGIN: 'https://panel.example.com',
-  RESEND_API_KEY: 're_test_key',
+  BREVO_API_KEY: 'xkeysib-test-key',
   EMAIL_FROM: 'bot@example.com',
+  BREVO_SENDER_NAME: 'WP Bot',
   APP_URL: 'https://panel.example.com',
 };
 
@@ -29,14 +30,18 @@ describe('envSchema production', () => {
     expect(result.success).toBe(true);
   });
 
-  it('rejects production without Resend, sender, or a public APP_URL', () => {
-    const withoutResend = { ...productionBase };
-    delete withoutResend.RESEND_API_KEY;
-    expect(issuePaths(withoutResend)).toContain('RESEND_API_KEY');
+  it('rejects production without Brevo, sender, or a public APP_URL', () => {
+    const withoutBrevo = { ...productionBase };
+    delete withoutBrevo.BREVO_API_KEY;
+    expect(issuePaths(withoutBrevo)).toContain('BREVO_API_KEY');
 
     const withoutFrom = { ...productionBase };
     delete withoutFrom.EMAIL_FROM;
     expect(issuePaths(withoutFrom)).toContain('EMAIL_FROM');
+
+    const withoutSenderName = { ...productionBase };
+    delete withoutSenderName.BREVO_SENDER_NAME;
+    expect(issuePaths(withoutSenderName)).toContain('BREVO_SENDER_NAME');
 
     const { APP_URL: _appUrl, ...withoutAppUrl } = productionBase;
     expect(issuePaths(withoutAppUrl)).toContain('APP_URL');

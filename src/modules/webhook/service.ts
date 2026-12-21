@@ -662,6 +662,61 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 const TYPING_DELAY_MIN_MS = 2000;
 const TYPING_DELAY_MAX_MS = 4000;
 
+type BookedAppointment = {
+  appointmentId: string;
+  staffId: string;
+  startsAt: Date;
+  productServiceId: string;
+};
+
+async function notifyOwnerOfNewAppointment(input: {
+  businessId: string;
+  businessName: string;
+  timezone: string;
+  booked: BookedAppointment;
+}): Promise<void> {
+  const owner = await prisma.user.findFirst({
+    where: { businessId: input.businessId, role: 'OWNER' },
+    orderBy: { createdAt: 'asc' },
+    select: { email: true, name: true },
+  });
+
+  if (!owner) {
+    logger.warn(
+      { businessId: input.businessId, appointmentId: input.booked.appointmentId },
+      'No hay dueño para avisar la cita',
+    );
+    return;
+  }
+
+  const [service, person] = await Promise.all([
+    prisma.productService.findFirst({
+      where: { id: input.booked.productServiceId, businessId: input.businessId },
+      select: { name: true },
+    }),
+    prisma.staff.findFirst({
+      where: { id: input.booked.staffId, businessId: input.businessId },
+      select: { name: true },
+    }),
+  ]);
+
+  const local = DateTime.fromJSDate(input.booked.startsAt, { zone: 'utc' })
+    .setZone(input.timezone)
+    .setLocale('es');
+  const whenLabel = local.isValid
+    ? local.toFormat("cccc d 'de' LLLL 'a las' HH:mm")
+    : input.booked.startsAt.toISOString();
+
+  await emailSender.sendAppointmentConfirmedEmail({
+    to: owner.email,
+    name: owner.name,
+    businessName: input.businessName,
+    serviceName: service?.name ?? 'Servicio',
+    staffName: person?.name ?? 'el equipo',
+    whenLabel,
+  });
+}
+
 function typingDelayMs(): number {
   const span = TYPING_DELAY_MAX_MS - TYPING_DELAY_MIN_MS + 1;
   return TYPING_DELAY_MIN_MS + Math.floor(Math.random() * span);
@@ -1015,7 +1070,7 @@ async function processInboundMessage(
   if (routeResult.appointment !== undefined) {
     const intent: AppointmentIntent = routeResult.appointment;
     try {
-      await prisma.$transaction(async (tx) => {
+      const booked = await prisma.$transaction(async (tx): Promise<BookedAppointment> => {
         const startsAt = DateTime.fromISO(intent.startsAt, { zone: 'utc' }).toJSDate();
         const endsAt = DateTime.fromISO(intent.endsAt, { zone: 'utc' }).toJSDate();
         if (await isInstantOnClosure(tx, business.id, startsAt, business.timezone)) {
@@ -1065,7 +1120,7 @@ async function processInboundMessage(
           throw new SlotTakenError();
         }
 
-        await tx.appointment.create({
+        const created = await tx.appointment.create({
           data: {
             businessId: business.id,
             customerId: persisted.customerId,
@@ -1076,8 +1131,30 @@ async function processInboundMessage(
             status: 'CONFIRMED',
             assignAnyStaff: intent.assignAnyStaff === true,
           },
+          select: { id: true },
         });
+
+        return {
+          appointmentId: created.id,
+          staffId: chosen.id,
+          startsAt,
+          productServiceId: intent.productServiceId,
+        };
       });
+
+      try {
+        await notifyOwnerOfNewAppointment({
+          businessId: business.id,
+          businessName: business.name,
+          timezone: business.timezone,
+          booked,
+        });
+      } catch (err) {
+        logger.error(
+          { err, businessId: business.id, appointmentId: booked.appointmentId },
+          'Fallo el aviso de cita',
+        );
+      }
     } catch (err) {
       const slotTaken =
         err instanceof SlotTakenError ||
