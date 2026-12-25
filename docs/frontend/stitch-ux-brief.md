@@ -1,4 +1,4 @@
-# Brief UX — WP Bot Panel (para Stitch AI)
+# Brief UX — TresAssist (para Stitch AI)
 
 Usa este documento como contexto al pedir pantallas en Stitch. El producto es un **panel web para dueños de negocios** que atienden clientes por WhatsApp con un bot.
 
@@ -30,7 +30,7 @@ No inventes features fuera del alcance listado abajo.
 
 ## Qué es el producto (1 párrafo)
 
-**WP Bot Panel** es el backoffice de un negocio conectado a WhatsApp. Los clientes hablan con un bot (menú: catálogo, agendar cita, ubicación, hablar con persona). El dueño entra al panel para monitorear esas conversaciones, apagar el bot si hace falta, tomar un chat en modo humano y mantener catálogo + textos del negocio al día. Multi-tenant: cada usuario solo ve su negocio.
+**TresAssist** es el backoffice de un negocio conectado a WhatsApp. Los clientes hablan con un bot (menú: catálogo, agendar cita, ubicación, hablar con persona). El dueño entra al panel para monitorear esas conversaciones, apagar el bot si hace falta, tomar un chat en modo humano y mantener catálogo + textos del negocio al día. Multi-tenant: cada usuario solo ve su negocio.
 
 ---
 

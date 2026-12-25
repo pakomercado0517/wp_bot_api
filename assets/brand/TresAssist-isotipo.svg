@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="512" height="512" fill="none">
+  <rect width="128" height="128" rx="28" fill="#00452A"/>
+  <!-- Burbuja de conversación -->
+  <path d="M72 34H46C37.1634 34 30 41.1634 30 50V74C30 81.8 35.6 88.3 43 89.7V98.5C43 100.3 45.1 101.3 46.5 100.2L59.5 90H82C90.8366 90 98 82.8366 98 74V62" stroke="#FFFFFF" stroke-width="9.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- Monograma T interior -->
+  <path d="M51 54H77M64 54V74" stroke="#FFFFFF" stroke-width="9.5" stroke-linecap="round"/>
+  <!-- Punto de estado activo -->
+  <circle cx="92" cy="38" r="10.5" fill="#93D5AE"/>
+</svg>

@@ -1,4 +1,4 @@
-# WP Bot — backend
+# TresAssist — backend
 
 API multi-tenant para negocios que atienden clientes por WhatsApp: bot (menú, catálogo, citas, handoff), agenda y panel del dueño.
 
@@ -58,6 +58,7 @@ Cuenta de prueba tras el seed:
 - Webhook: `POST /webhooks/evolution/<WEBHOOK_SECRET>`
 - En local Evolution puede vivir fuera del Mac; un túnel (p. ej. Cloudflare) entrega el webhook a `localhost:3000`
 - Conviene fijar `API_PUBLIC_URL` con la URL pública del API (túnel) para el flujo del QR
+- Los correos cargan el logo desde `{API_PUBLIC_URL}/brand/tresassist-logo.png`. En production esa URL tiene que ser alcanzable desde internet
 
 **Meta Cloud API** (`meta`):
 
@@ -87,6 +88,7 @@ El compose de Evolution se queda aunque uses Meta.
 | Prefijo | Uso |
 | --- | --- |
 | `GET /health` | Salud + ping a Postgres |
+| `GET /brand/*` | Logo e isotipo PNG/SVG para los correos |
 | `/webhooks/evolution/:secret` | Webhook Evolution |
 | `/webhooks/meta` | Webhook Meta (GET verify + POST) |
 | `/api/auth` | Registro, login, refresh, verificación y recuperación |
@@ -113,6 +115,7 @@ El compose levanta Postgres 18 (bases `wp_bot` y `evolution`), Redis 7, Evolutio
    - `POSTGRES_PASSWORD` (sin `@`, `:`, `/` ni espacios: el compose la mete en la URL)
    - `PANEL_ORIGIN` y `PANEL_URL` con la URL pública del panel (`PANEL_URL` no puede ser `http://localhost:5173`; no uses la URL del API)
    - `BREVO_API_KEY`, `EMAIL_FROM` y `BREVO_SENDER_NAME`
+   - `API_PUBLIC_URL` con la URL pública del API (webhook del QR y logo de los correos)
    - `TRUST_PROXY=1` si hay nginx o Cloudflare delante; sin proxy, `TRUST_PROXY=0`
    - `EVOLUTION_SERVER_URL` si Evolution se abre por un dominio distinto de `http://localhost:8080`
 
@@ -141,7 +144,8 @@ Evolution usa WhatsApp Web. La sesión del QR vive en el volumen `evolution_inst
 ```
 src/
   config/          # env (Zod)
-  lib/             # prisma, logger
+  lib/             # prisma, logger, correo
+assets/brand/      # SVG y PNG de la marca
   middleware/      # auth, validate, errores
   modules/         # routes → controller → service
   bot/             # router puro del flujo (sin Express ni Prisma)

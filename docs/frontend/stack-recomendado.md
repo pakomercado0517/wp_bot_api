@@ -1,4 +1,4 @@
-# Stack recomendado — panel WP Bot
+# Stack recomendado — panel TresAssist
 
 Guía para el equipo de frontend: qué usar, por qué, y qué dejar fuera en esta implementación.
 
