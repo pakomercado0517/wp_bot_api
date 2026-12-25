@@ -15,6 +15,9 @@ describe('email templates', () => {
     });
 
     expect(rendered.html).toContain('Verifica tu correo electrónico');
+    expect(rendered.html).toContain('/brand/tresassist-logo.png');
+    expect(rendered.html).toContain('alt="TresAssist"');
+    expect(rendered.html).toContain('http://api.test/brand/tresassist-logo.png');
     expect(rendered.html).toContain('Hola Ana Pérez,');
     expect(rendered.html).toContain('Verificar correo');
     expect(rendered.html).toContain(
@@ -63,11 +66,15 @@ describe('email templates', () => {
 
     expect(reset.html).toContain('Restablecer contraseña');
     expect(reset.html).toContain('vence en 1 hora');
+    expect(reset.html).toContain('/brand/tresassist-logo.png');
     expect(change.html).toContain('Confirmar correo');
     expect(change.html).toContain('/confirm-email?token=abc');
+    expect(change.html).toContain('/brand/tresassist-logo.png');
     expect(disconnected.html).toContain('Atención requerida');
     expect(disconnected.html).toContain('Barbería Centro');
+    expect(disconnected.html).toContain('/brand/tresassist-logo.png');
     expect(booking.html).toContain('Corte clásico');
+    expect(booking.html).toContain('/brand/tresassist-logo.png');
     expect(booking.html).toContain('Luis');
     expect(booking.html).toContain('martes 22 de diciembre a las 16:00');
     expect(booking.html).toContain('Ver agenda');

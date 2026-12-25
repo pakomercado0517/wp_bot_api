@@ -1,3 +1,5 @@
+import { brandLogoUrl } from '../brand-assets.js';
+
 export type RenderedEmail = {
   html: string;
   text: string;
@@ -64,12 +66,13 @@ function renderNote(note: string): string {
 }
 
 function renderLayout(title: string, bodyHtml: string): string {
+  const logoUrl = escapeHtml(brandLogoUrl());
   return `<!DOCTYPE html>
 <html lang="es-MX">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>${escapeHtml(title)} — WP Bot Panel</title>
+  <title>${escapeHtml(title)} — TresAssist</title>
   <style>
     @import url('https://fonts.googleapis.com/css2?family=Commissioner:wght@400;600&family=Red+Hat+Display:wght@600;700&display=swap');
     @media only screen and (max-width: 480px) {
@@ -87,18 +90,7 @@ function renderLayout(title: string, bodyHtml: string): string {
 
           <tr>
             <td class="email-pad" style="padding: 24px 32px; border-bottom: 1px solid #E1E3DE;">
-              <table role="presentation" cellpadding="0" cellspacing="0" border="0">
-                <tr>
-                  <td valign="middle" style="width: 32px; height: 32px; background-color: #00452A; border-radius: 8px; text-align: center;">
-                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" style="display: inline-block; vertical-align: middle;" xmlns="http://www.w3.org/2000/svg">
-                      <path d="M20 2H4C2.9 2 2 2.9 2 4V22L6 18H20C21.1 18 22 17.1 22 16V4C22 2.9 21.1 2 20 2ZM20 16H5.17L4 17.17V4H20V16Z" fill="#FFFFFF"/>
-                    </svg>
-                  </td>
-                  <td valign="middle" style="padding-left: 10px;">
-                    <span style="font-family: ${FONT_HEADLINE}; font-size: 16px; font-weight: 700; line-height: 22px; color: #191C1A;">WP Bot Panel</span>
-                  </td>
-                </tr>
-              </table>
+              <img src="${logoUrl}" alt="TresAssist" height="36" style="display: block; height: 36px; width: auto; border: 0;">
             </td>
           </tr>
 
@@ -111,7 +103,7 @@ function renderLayout(title: string, bodyHtml: string): string {
           <tr>
             <td class="email-pad" style="padding: 20px 32px; background-color: #F2F4EF; border-top: 1px solid #E1E3DE; border-radius: 0 0 12px 12px;">
               <p style="margin: 0 0 4px 0; font-family: ${FONT_BODY}; font-size: 12px; font-weight: 600; line-height: 16px; color: #191C1A;">
-                WP Bot Panel
+                TresAssist
               </p>
               <p style="margin: 0; font-family: ${FONT_BODY}; font-size: 12px; line-height: 16px; color: #404942;">
                 Correo automático del panel de atención por WhatsApp.
@@ -151,7 +143,7 @@ export function renderVerificationEmail(input: ActionEmailInput): RenderedEmail 
     title,
     `${renderHeading(title)}
               ${renderGreeting(input.name)}
-              ${renderLead('Confirma este correo para activar el acceso a WP Bot Panel.')}
+              ${renderLead('Confirma este correo para activar el acceso a TresAssist.')}
               ${renderActionBlock('Verificar correo', input.actionUrl)}
               ${renderNote('El enlace vence en 24 horas. Si no creaste esta cuenta, ignora el mensaje.')}`,
   );
@@ -161,7 +153,7 @@ export function renderVerificationEmail(input: ActionEmailInput): RenderedEmail 
     text: [
       `Hola ${input.name},`,
       '',
-      'Confirma este correo para activar el acceso a WP Bot Panel.',
+      'Confirma este correo para activar el acceso a TresAssist.',
       '',
       `Verificar correo: ${input.actionUrl}`,
       '',

@@ -6,6 +6,7 @@ import rateLimit from 'express-rate-limit';
 import helmet from 'helmet';
 import { pinoHttp } from 'pino-http';
 import { env } from './config/env.js';
+import { brandAssetsDir } from './lib/brand-assets.js';
 import { logger } from './lib/logger.js';
 import { errorHandler, notFoundHandler } from './middleware/error-handler.js';
 import { appointmentsRouter } from './modules/appointments/index.js';
@@ -116,6 +117,18 @@ export function createApp(): Express {
   );
 
   app.use('/health', healthRouter);
+  app.use(
+    '/brand',
+    (_req, res, next) => {
+      res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
+      next();
+    },
+    express.static(brandAssetsDir(), {
+      index: false,
+      fallthrough: true,
+      dotfiles: 'deny',
+    }),
+  );
   app.use('/webhooks', webhookRouter);
   app.use('/api', panelRateLimit);
   app.use('/api/operator', operatorRouter);

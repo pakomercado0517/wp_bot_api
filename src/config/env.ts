@@ -47,7 +47,7 @@ export const envSchema = z
     BREVO_SENDER_NAME: z.string().min(1).optional(),
     /** Saltos de proxy de confianza, `true`/`false`, o lista de IPs. Vacío = no confiar. */
     TRUST_PROXY: z.string().min(1).optional(),
-    /** Origen público del API. Evolution llama ahí el webhook al escanear el QR. */
+    /** Origen público del API. Evolution llama ahí el webhook; los correos cargan el logo desde aquí. */
     API_PUBLIC_URL: z.preprocess(
       (value) => (typeof value === 'string' && value.trim() === '' ? undefined : value),
       z.string().url('API_PUBLIC_URL must be a valid URL').optional(),

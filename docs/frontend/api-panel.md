@@ -1,13 +1,13 @@
 # API del panel — guía para frontend
 
-Documento de integración del dashboard del dueño con el backend de WP Bot.  
+Documento de integración del dashboard del dueño con el backend de TresAssist.  
 Base URL local típica: `http://localhost:3000`
 
 ---
 
 ## 1. Contexto de la aplicación
 
-WP Bot es un backend multi-tenant para negocios que atienden clientes por **WhatsApp** (vía Evolution API).
+TresAssist es un backend multi-tenant para negocios que atienden clientes por **WhatsApp** (vía Evolution API).
 
 | Pieza                 | Rol                                                                               |
 | --------------------- | --------------------------------------------------------------------------------- |
