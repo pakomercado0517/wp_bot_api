@@ -1,13 +1,11 @@
-import request from 'supertest';
 import { afterAll, describe, expect, it } from 'vitest';
 import { DateTime } from 'luxon';
 import { createApp } from '../src/app.js';
 import { runHandoffTimeouts } from '../src/jobs/handoff-timeout.js';
 import { prisma } from '../src/lib/prisma.js';
-import type { AuthTokenResponse } from '../src/types/auth.js';
+import { registerWithInvite } from './helpers/register.js';
 
 const app = createApp();
-const OPERATOR_KEY = process.env.OPERATOR_ACCESS_KEY ?? '';
 const RUN_ID = DateTime.utc().toFormat('yyyyMMddHHmmssSSS');
 const NOW = DateTime.fromISO('2026-06-01T18:00:00.000Z', { zone: 'utc' });
 
@@ -21,20 +19,15 @@ describe('handoff timeout sweep', () => {
   });
 
   it('returns an expired human chat and leaves a recent one', async () => {
-    const response = await request(app)
-      .post('/api/auth/register')
-      .set('X-Operator-Key', OPERATOR_KEY)
-      .send({
-        email: `handoff-${RUN_ID}@example.test`,
-        password: 'Password1',
-        name: 'Ana',
-        businessName: 'Negocio Handoff',
-        timezone: 'America/Mexico_City',
-        evolutionInstanceName: `handoff-${RUN_ID}`,
-      });
-
-    expect(response.status).toBe(201);
-    businessId = (response.body as AuthTokenResponse).user.businessId;
+    const registered = await registerWithInvite(app, {
+      email: `handoff-${RUN_ID}@example.test`,
+      password: 'Password1',
+      name: 'Ana',
+      businessName: 'Negocio Handoff',
+      timezone: 'America/Mexico_City',
+      evolutionInstanceName: `handoff-${RUN_ID}`,
+    });
+    businessId = registered.user.businessId;
 
     await prisma.business.update({
       where: { id: businessId },

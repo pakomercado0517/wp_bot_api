@@ -16,6 +16,7 @@ import { catalogRouter } from './modules/catalog/index.js';
 import { closuresRouter } from './modules/closures/index.js';
 import { conversationsRouter } from './modules/conversations/index.js';
 import { healthRouter } from './modules/health/index.js';
+import { operatorConsoleRouter } from './modules/operator/index.js';
 import { businessWhatsappRouter, operatorRouter } from './modules/whatsapp/index.js';
 import { staffRouter } from './modules/staff/index.js';
 import { usersRouter } from './modules/users/index.js';
@@ -131,6 +132,7 @@ export function createApp(): Express {
   );
   app.use('/webhooks', webhookRouter);
   app.use('/api', panelRateLimit);
+  app.use('/api/operator', operatorConsoleRouter);
   app.use('/api/operator', operatorRouter);
   app.use('/api/business/whatsapp', businessWhatsappRouter);
   app.use('/api/auth', authRouter);

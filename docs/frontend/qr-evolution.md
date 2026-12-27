@@ -1,8 +1,8 @@
-# QR de WhatsApp (pantalla de operador)
+# QR de WhatsApp (consola de operador)
 
-Después de un alta exitosa, esta pantalla muestra el QR para que el negocio lo escanee con WhatsApp. El frontend no llama a Evolution. Pide esta ruta y pinta la imagen.
+En `/operador`, el detalle de un negocio muestra el QR para que el dueño lo escanee con WhatsApp. El frontend no llama a Evolution. Pide esta ruta y pinta la imagen.
 
-Usa la misma clave de operador que el registro. El `businessId` es el `user.businessId` del 201.
+Usa la clave de operador de la consola. El `businessId` es el del negocio abierto.
 
 ## Petición
 

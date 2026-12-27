@@ -16,7 +16,7 @@ export const envSchema = z
       .enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'])
       .default('info'),
     WEBHOOK_SECRET: z.string().min(16, 'WEBHOOK_SECRET must be at least 16 characters'),
-    /** Header X-Operator-Key de POST /api/auth/register. No va en el frontend. */
+    /** Header X-Operator-Key de las rutas /api/operator. No va en el frontend. */
     OPERATOR_ACCESS_KEY: z
       .string()
       .min(32, 'OPERATOR_ACCESS_KEY must be at least 32 characters'),

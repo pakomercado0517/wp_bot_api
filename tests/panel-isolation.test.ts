@@ -3,7 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { DateTime } from 'luxon';
 import { createApp } from '../src/app.js';
 import { prisma } from '../src/lib/prisma.js';
-import type { AuthTokenResponse } from '../src/types/auth.js';
+import { registerWithInvite } from './helpers/register.js';
 
 const PASSWORD = 'TestPass123';
 const RUN_ID = DateTime.utc().toFormat('yyyyMMddHHmmssSSS');
@@ -18,25 +18,18 @@ type RegisteredTenant = {
 };
 
 const app = createApp();
-const OPERATOR_KEY = process.env.OPERATOR_ACCESS_KEY ?? '';
 
 async function registerTenant(label: 'a' | 'b'): Promise<RegisteredTenant> {
   const email = `isolation-${label}-${RUN_ID}@example.test`;
-  const response = await request(app)
-    .post('/api/auth/register')
-    .set('X-Operator-Key', OPERATOR_KEY)
-    .send({
-      email,
-      password: PASSWORD,
-      name: `Owner ${label.toUpperCase()}`,
-      businessName: `Negocio Isolation ${label.toUpperCase()}`,
-      timezone: 'America/Mexico_City',
-      evolutionInstanceName: `isolation-${label}-${RUN_ID}`,
-    });
+  const body = await registerWithInvite(app, {
+    email,
+    password: PASSWORD,
+    name: `Owner ${label.toUpperCase()}`,
+    businessName: `Negocio Isolation ${label.toUpperCase()}`,
+    timezone: 'America/Mexico_City',
+    evolutionInstanceName: `isolation-${label}-${RUN_ID}`,
+  });
 
-  expect(response.status).toBe(201);
-
-  const body = response.body as AuthTokenResponse;
   expect(body.accessToken).toBeTruthy();
   expect(body.user.businessId).toBeTruthy();
 
