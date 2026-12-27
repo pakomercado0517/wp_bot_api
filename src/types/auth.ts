@@ -11,6 +11,7 @@ export const strongPasswordSchema = z
   .regex(/[0-9]/, 'La contraseña debe incluir al menos un número');
 
 export const registerSchema = z.object({
+  inviteToken: z.string().min(1, 'La invitación es obligatoria'),
   email: z.string().email('Email inválido'),
   password: strongPasswordSchema,
   name: z.string().min(1, 'El nombre es obligatorio'),

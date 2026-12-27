@@ -3,15 +3,14 @@ import { afterAll, describe, expect, it } from 'vitest';
 import { DateTime } from 'luxon';
 import { createApp } from '../src/app.js';
 import { prisma } from '../src/lib/prisma.js';
-import type { AuthTokenResponse } from '../src/types/auth.js';
 import type {
   AppointmentBookItem,
   AppointmentBookResponse,
 } from '../src/types/appointments.js';
 import type { ConversationListItem } from '../src/types/conversations.js';
+import { registerWithInvite } from './helpers/register.js';
 
 const app = createApp();
-const OPERATOR_KEY = process.env.OPERATOR_ACCESS_KEY ?? '';
 const PASSWORD = 'TestPass123';
 const RUN_ID = DateTime.utc().toFormat('yyyyMMddHHmmssSSS');
 const ZONE = 'America/Mexico_City';
@@ -23,20 +22,14 @@ type Tenant = {
 };
 
 async function registerTenant(label: 'a' | 'b'): Promise<Tenant> {
-  const response = await request(app)
-    .post('/api/auth/register')
-    .set('X-Operator-Key', OPERATOR_KEY)
-    .send({
-      email: `book-${label}-${RUN_ID}@example.test`,
-      password: PASSWORD,
-      name: label === 'a' ? 'Ana' : 'Luis',
-      businessName: `Negocio Book ${label}`,
-      timezone: ZONE,
-      evolutionInstanceName: `book-${label}-${RUN_ID}`,
-    });
-
-  expect(response.status).toBe(201);
-  const body = response.body as AuthTokenResponse;
+  const body = await registerWithInvite(app, {
+    email: `book-${label}-${RUN_ID}@example.test`,
+    password: PASSWORD,
+    name: label === 'a' ? 'Ana' : 'Luis',
+    businessName: `Negocio Book ${label}`,
+    timezone: ZONE,
+    evolutionInstanceName: `book-${label}-${RUN_ID}`,
+  });
   const staff = await prisma.staff.findFirst({
     where: { businessId: body.user.businessId },
     select: { id: true },

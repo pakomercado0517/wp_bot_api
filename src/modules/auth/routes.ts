@@ -1,7 +1,6 @@
 import { Router } from 'express';
 import rateLimit from 'express-rate-limit';
 import { env } from '../../config/env.js';
-import { requireOperatorKey } from '../../middleware/require-operator-key.js';
 import { validate } from '../../middleware/validate.js';
 import {
   forgotPasswordSchema,
@@ -44,7 +43,6 @@ const authRateLimit = rateLimit({
 authRouter.post(
   '/register',
   authRateLimit,
-  requireOperatorKey,
   validate({ body: registerSchema }),
   register,
 );

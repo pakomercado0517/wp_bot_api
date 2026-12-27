@@ -98,7 +98,7 @@ El compose de Evolution se queda aunque uses Meta.
 | `/api/staff` | Personal |
 | `/api/appointments` | Citas / reservaciones |
 | `/api/conversations` | Conversaciones, mensajes, handoff |
-| `/api/operator` | Operaciones de instancia WhatsApp (QR / Evolution) |
+| `/api/operator` | Consola: invitaciones, negocios, carga de datos y QR de WhatsApp |
 
 Detalle de contratos para el panel: [docs/frontend/api-panel.md](docs/frontend/api-panel.md).
 
@@ -127,7 +127,7 @@ docker compose up -d --build
 
 3. `GET /health` en el puerto `3000` solo queda en verde cuando Postgres responde.
 
-El registro crea el negocio y un `evolutionInstanceName`. No crea la instancia en Evolution ni el QR. Hay que crear la instancia a mano con ese nombre y apuntar el webhook a:
+El dueño se registra en `/alta` con una invitación. Eso crea el negocio y un `evolutionInstanceName`. La instancia de Evolution y el QR se piden después desde la consola `/operador`, con `POST /api/operator/whatsapp/connection`. El webhook de Evolution debe apuntar a:
 
 `https://<api>/webhooks/evolution/<WEBHOOK_SECRET>`
 
@@ -160,7 +160,7 @@ docs/frontend/     # guías de integración del panel
 | --- | --- |
 | [api-panel.md](docs/frontend/api-panel.md) | Contrato REST del dashboard |
 | [auth.md](docs/frontend/auth.md) | Auth, cookies/JWT, rate limits |
-| [alta-operador.md](docs/frontend/alta-operador.md) | Alta con `OPERATOR_ACCESS_KEY` |
+| [alta-operador.md](docs/frontend/alta-operador.md) | Invitación, alta del dueño y consola |
 | [qr-evolution.md](docs/frontend/qr-evolution.md) | QR / instancia Evolution |
 | [reservaciones.md](docs/frontend/reservaciones.md) | Citas desde el panel |
 | [personal.md](docs/frontend/personal.md) | Staff |

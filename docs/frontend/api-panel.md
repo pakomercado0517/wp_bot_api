@@ -118,7 +118,7 @@ Authorization: Bearer <accessToken>
 | `POST /api/auth/resend-verification`  |                               |
 | `GET /health`                         |                               |
 
-`POST /api/auth/register` no usa el Bearer del panel. Exige el header `X-Operator-Key`.
+`POST /api/auth/register` no usa el Bearer del panel. Exige un `inviteToken` válido en el body.
 
 ---
 
@@ -230,12 +230,13 @@ Detalle completo (política de password, rate limits, expiración, checklist): *
 
 #### `POST /api/auth/register` → **201**
 
-Crea negocio + usuario `OWNER` en una transacción. Exige el header `X-Operator-Key`. Sin esa clave responde 401 `OPERATOR_UNAUTHORIZED`. El detalle está en [auth.md](./auth.md).
+Crea negocio + usuario `OWNER` en una transacción. Exige `inviteToken` en el body. Sin una invitación válida responde 400 `INVALID_INVITE`. El detalle está en [auth.md](./auth.md).
 
 **Body**
 
 ```json
 {
+  "inviteToken": "token-del-enlace",
   "email": "dueño@negocio.com",
   "password": "Demo1234!",
   "name": "Ana Pérez",

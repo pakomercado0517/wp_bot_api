@@ -7,9 +7,9 @@ import { emailSender } from '../src/lib/email/email-sender.js';
 import { prisma } from '../src/lib/prisma.js';
 import { registerSchema, type AuthTokenResponse } from '../src/types/auth.js';
 import { updateBusinessSchema, type BusinessSettings } from '../src/types/business.js';
+import { createInviteToken } from './helpers/register.js';
 
 const app = createApp();
-const OPERATOR_KEY = process.env.OPERATOR_ACCESS_KEY ?? '';
 const RUN_ID = DateTime.utc().toFormat('yyyyMMddHHmmssSSS');
 const createdBusinessIds: string[] = [];
 
@@ -24,6 +24,7 @@ afterAll(async () => {
 describe('register & business schemas', () => {
   it('applies default timezone and allows omitting evolutionInstanceName', () => {
     const parsed = registerSchema.parse({
+      inviteToken: 'invite-token',
       email: 'test@example.com',
       password: 'Password1',
       name: 'Ana',
@@ -36,6 +37,7 @@ describe('register & business schemas', () => {
 
   it('rejects invalid IANA timezone in register and business update', () => {
     const reg = registerSchema.safeParse({
+      inviteToken: 'invite-token',
       email: 'test@example.com',
       password: 'Password1',
       name: 'Ana',
@@ -91,10 +93,11 @@ describe('register & business schemas', () => {
 
 describe('register & business endpoints', () => {
   it('registers without timezone/evolutionInstanceName and allows clearing address/mapsUrl', async () => {
+    const inviteToken = await createInviteToken(app);
     const registerRes = await request(app)
       .post('/api/auth/register')
-      .set('X-Operator-Key', OPERATOR_KEY)
       .send({
+        inviteToken,
         email: `minimal-${RUN_ID}@example.test`,
         password: 'Password1',
         name: 'Ana Pérez',
@@ -197,10 +200,11 @@ describe('register & business endpoints', () => {
       });
 
     const email = `phase2-${RUN_ID}@example.test`;
+    const inviteToken = await createInviteToken(app);
     const regRes = await request(app)
       .post('/api/auth/register')
-      .set('X-Operator-Key', OPERATOR_KEY)
       .send({
+        inviteToken,
         email,
         password: 'Password1',
         name: 'Carlos',
@@ -286,10 +290,11 @@ describe('register & business endpoints', () => {
     const takenEmail = `change-taken-${RUN_ID}@example.test`;
     const password = 'Password1';
 
+    const takenInvite = await createInviteToken(emailApp);
     const taken = await request(emailApp)
       .post('/api/auth/register')
-      .set('X-Operator-Key', OPERATOR_KEY)
       .send({
+        inviteToken: takenInvite,
         email: takenEmail,
         password,
         name: 'Ocupado',
@@ -310,10 +315,11 @@ describe('register & business endpoints', () => {
         secondToken = input.token;
       });
 
+    const changeInvite = await createInviteToken(emailApp);
     const regRes = await request(emailApp)
       .post('/api/auth/register')
-      .set('X-Operator-Key', OPERATOR_KEY)
       .send({
+        inviteToken: changeInvite,
         email,
         password,
         name: 'Ana',

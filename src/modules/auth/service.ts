@@ -8,6 +8,7 @@ import { emailSender } from '../../lib/email/email-sender.js';
 import { prisma } from '../../lib/prisma.js';
 import { logger } from '../../lib/logger.js';
 import { AppError } from '../../middleware/error-handler.js';
+import { hashInviteToken } from '../operator/invite.js';
 import type {
   AuthTokenResponse,
   AuthUser,
@@ -143,9 +144,28 @@ export async function registerService(
   input: RegisterBody,
 ): Promise<AuthTokenResponse> {
   const passwordHash = await bcrypt.hash(input.password, 12);
+  const inviteTokenHash = hashInviteToken(input.inviteToken);
 
   try {
     const user = await prisma.$transaction(async (tx) => {
+      const now = DateTime.utc().toJSDate();
+      const consumed = await tx.registrationInvite.updateMany({
+        where: {
+          tokenHash: inviteTokenHash,
+          usedAt: null,
+          expiresAt: { gt: now },
+        },
+        data: { usedAt: now },
+      });
+
+      if (consumed.count !== 1) {
+        throw new AppError(
+          'La invitación no es válida o ya se usó',
+          400,
+          'INVALID_INVITE',
+        );
+      }
+
       const business = await tx.business.create({
         data: {
           name: input.businessName,

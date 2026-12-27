@@ -1,59 +1,60 @@
-# Alta de un negocio (pantalla de operador)
+# Alta de un negocio
 
-Pantalla tuya, fuera del menú del panel del cliente. Sirve para dar de alta un negocio cuando cierras una venta. El dueño de ese negocio entra después por el login normal.
+El dueño crea su cuenta en `/alta` con un enlace de invitación. Elige su correo y su contraseña en su dispositivo. El QR de WhatsApp no aparece en esa pantalla.
 
-La clave de operador no va en el código, ni en una variable `VITE_`, ni en el body. La escribes en un campo de esta pantalla. La página puede guardarla en memoria mientras la pestaña sigue abierta. Al cerrarla, se olvida.
+La consola de operador vive en `/operador`. Ahí se crea la invitación, se ven los negocios, se cargan horarios y servicios, se genera el QR y se puede encender el bot. Esa consola pide `X-Operator-Key`. No se enlaza desde la home ni desde el login.
 
-## Petición
+## Crear invitación
+
+`POST /api/operator/invites`
+
+```http
+POST /api/operator/invites
+X-Operator-Key: <clave de operador>
+```
+
+Respuesta **201**:
+
+```json
+{
+  "inviteUrl": "https://panel.tudominio.com/alta?invite=...",
+  "expiresAt": "2027-01-03T22:00:00.000Z"
+}
+```
+
+La invitación dura 7 días y se usa una sola vez. El token en claro solo viaja en `inviteUrl`.
+
+## Registro del dueño
 
 `POST /api/auth/register`
 
 ```http
 POST /api/auth/register
 Content-Type: application/json
-X-Operator-Key: <clave que escribiste en la pantalla>
 ```
 
 ```json
 {
+  "inviteToken": "token-del-enlace",
   "email": "dueno@negocio.com",
   "password": "Demo1234",
   "name": "Ana Pérez",
   "businessName": "Barbería Centro",
-  "timezone": "America/Mexico_City",
-  "evolutionInstanceName": "barberia-centro"
+  "timezone": "America/Mexico_City"
 }
 ```
 
 | Campo | Obligatorio | Regla |
 | --- | --- | --- |
+| `inviteToken` | sí | Token de la query `invite` del enlace. |
 | `email` | sí | Correo válido. Es el login del dueño. |
 | `password` | sí | Mínimo 8 caracteres, con una minúscula, una mayúscula y un número. |
 | `name` | sí | Nombre del dueño. |
 | `businessName` | sí | Nombre del negocio. |
 | `timezone` | no | Zona IANA. Si se omite, el backend usa `America/Mexico_City`. |
-| `evolutionInstanceName` | no | Nombre de la instancia de Evolution. Si se omite, el backend arma un slug único a partir de `businessName`. |
+| `evolutionInstanceName` | no | Si se omite, el backend arma un slug único a partir de `businessName`. |
 
-Ejemplo con `fetch`:
-
-```ts
-const response = await fetch(`${apiBase}/api/auth/register`, {
-  method: "POST",
-  headers: {
-    "Content-Type": "application/json",
-    "X-Operator-Key": operatorKey,
-  },
-  body: JSON.stringify({
-    email,
-    password,
-    name,
-    businessName,
-    timezone,
-  }),
-});
-```
-
-`operatorKey` sale del campo de la pantalla. `apiBase` es el origen del API (`http://localhost:3000` en local).
+Esta ruta no usa `X-Operator-Key` ni Bearer.
 
 ## Respuesta 201
 
@@ -72,26 +73,32 @@ const response = await fetch(`${apiBase}/api/auth/register`, {
 }
 ```
 
-Esa sesión es del dueño recién creado, no tuya. No la guardes como sesión del panel. El backend además le manda el correo de verificación a ese `email`.
+La pantalla `/alta` guarda esa sesión y entra al panel. El backend manda el correo de verificación.
 
-Muestra el alta como hecha y deja el formulario listo para el siguiente negocio. La clave de operador puede seguir en memoria.
-
-## Errores
-
-El cuerpo de error es `{ "error": { "code", "message" } }`. En validación también viene `error.details`.
+## Errores del registro
 
 | Status | Código | Qué hacer en la pantalla |
 | --- | --- | --- |
-| 401 | `OPERATOR_UNAUTHORIZED` | La clave falta o no coincide. Pide que la vuelva a escribir. |
-| 400 | `VALIDATION_ERROR` | Muestra los campos inválidos. La contraseña no cumplió la regla o el correo no es válido. |
+| 400 | `VALIDATION_ERROR` | Muestra los campos inválidos. |
+| 400 | `INVALID_INVITE` | La invitación falta, vencío o ya se usó. |
 | 409 | `EMAIL_TAKEN` | Ese correo ya tiene cuenta. |
-| 409 | `EVOLUTION_INSTANCE_TAKEN` | Ese nombre de instancia ya existe. Omite el campo o usa otro. |
-| 429 | `RATE_LIMITED` | Demasiados intentos. El límite es 10 cada 15 minutos en las rutas de auth. |
+| 409 | `EVOLUTION_INSTANCE_TAKEN` | Ese nombre de instancia ya existe. |
+| 429 | `RATE_LIMITED` | Demasiados intentos. El límite es 10 cada 15 minutos. |
 
-## Qué no hacer
+## Consola
 
-- No pongas la clave en el repositorio del frontend.
-- No la mandes en la URL ni en el body.
-- No uses el access token de un negocio para esta petición. Esta ruta no acepta `Authorization: Bearer`.
+Todas estas rutas piden `X-Operator-Key`.
 
-Cuando el alta responde 201, el QR se pide aparte. El contrato está en [qr-evolution.md](./qr-evolution.md).
+| Método | Ruta | Uso |
+| --- | --- | --- |
+| `GET` | `/api/operator/businesses` | Lista negocios |
+| `GET` | `/api/operator/businesses/:businessId` | Settings y horarios |
+| `PATCH` | `/api/operator/businesses/:businessId` | Actualiza datos y horarios |
+| `PATCH` | `/api/operator/businesses/:businessId/bot` | Enciende o apaga el bot |
+| `GET` | `/api/operator/businesses/:businessId/catalog` | Catálogo |
+| `POST` | `/api/operator/businesses/:businessId/catalog/import` | Importa servicios |
+| `GET` | `/api/operator/businesses/:businessId/staff` | Personal |
+| `POST` | `/api/operator/businesses/:businessId/staff` | Agrega personal |
+| `GET` | `/api/operator/businesses/:businessId/whatsapp` | Estado, sin QR |
+
+El QR se pide con `POST /api/operator/whatsapp/connection`. El contrato está en [qr-evolution.md](./qr-evolution.md).

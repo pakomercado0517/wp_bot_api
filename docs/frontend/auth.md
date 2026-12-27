@@ -10,7 +10,7 @@ Guía para integrar login/registro y rutas protegidas contra el backend de TresA
 
 | Método | Ruta | Auth | Descripción |
 |--------|------|------|-------------|
-| `POST` | `/api/auth/register` | Header `X-Operator-Key` | Crea negocio + usuario `OWNER` |
+| `POST` | `/api/auth/register` | `inviteToken` en el body | Crea negocio + usuario `OWNER` |
 | `POST` | `/api/auth/login` | No | Devuelve access token, refresh token y usuario |
 | `POST` | `/api/auth/refresh` | No | Rota el refresh token y devuelve nuevos tokens |
 | `POST` | `/api/auth/logout` | No | Revoca el refresh token |
@@ -28,16 +28,15 @@ El resto del panel (`/api/business`, `/api/catalog`, `/api/conversations`, etc.)
 
 ### `POST /api/auth/register` → **201**
 
-La pantalla de alta y el `fetch` están en [alta-operador.md](./alta-operador.md).
+La pantalla de alta, la invitación y el `fetch` están en [alta-operador.md](./alta-operador.md).
 
-**Header**
-
-`X-Operator-Key`: la clave de operador. No va en el body ni en el código del frontend. La pantalla la pide en un campo y la manda solo en este header. Si falta o no coincide, la respuesta es 401 `OPERATOR_UNAUTHORIZED`.
+El registro no usa `X-Operator-Key`. El body incluye `inviteToken` del enlace `/alta?invite=...`. Sin una invitación válida, vigente y sin usar, la respuesta es 400 `INVALID_INVITE`.
 
 **Request**
 
 ```json
 {
+  "inviteToken": "token-del-enlace",
   "email": "dueño@negocio.com",
   "password": "Demo1234!",
   "name": "Ana Pérez",
@@ -47,6 +46,7 @@ La pantalla de alta y el `fetch` están en [alta-operador.md](./alta-operador.md
 }
 ```
 
+- `inviteToken` (obligatorio): token de un solo uso creado en la consola de operador.
 - `timezone` (opcional): cualquier zona IANA válida; si se omite usa `America/Mexico_City`.
 - `evolutionInstanceName` (opcional): si se omite, el backend autogenera un slug único a partir de `businessName`.
 
@@ -73,7 +73,7 @@ Nunca se devuelve `passwordHash`.
 
 | Status | Código | Cuándo |
 |--------|--------|--------|
-| 401 | `OPERATOR_UNAUTHORIZED` | Falta `X-Operator-Key` o no coincide |
+| 400 | `INVALID_INVITE` | Invitación ausente, vencida o ya usada |
 | 400 | `VALIDATION_ERROR` | Body inválido (Zod) |
 | 409 | `EMAIL_TAKEN` | Email ya registrado |
 | 409 | `EVOLUTION_INSTANCE_TAKEN` | Nombre de instancia Evolution en uso |
@@ -344,7 +344,7 @@ Muestra `fieldErrors` junto a cada input del formulario.
 - [ ] Pantallas de verificar correo y de recuperar/restablecer contraseña
 - [ ] `POST /api/auth/logout` con el refresh actual y limpiar el almacenamiento local
 - [ ] Manejar `VALIDATION_ERROR` con `fieldErrors` en los forms
-- [ ] Manejar `INVALID_CREDENTIALS`, `EMAIL_TAKEN`, `EVOLUTION_INSTANCE_TAKEN`, `INVALID_ACTION_TOKEN`
+- [ ] Manejar `INVALID_CREDENTIALS`, `INVALID_INVITE`, `EMAIL_TAKEN`, `EVOLUTION_INSTANCE_TAKEN`, `INVALID_ACTION_TOKEN`
 - [ ] Manejar `429` / `RATE_LIMITED` con mensaje amigable
 - [ ] `VITE_API_URL` (o equivalente) + origin alineado con `PANEL_ORIGIN` en prod
 
