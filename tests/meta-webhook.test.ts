@@ -86,6 +86,7 @@ async function ensureDemoBusiness(): Promise<string> {
     update: {
       whatsappPhoneNumberId: PHONE_NUMBER_ID,
       isBotActive: true,
+      billingExempt: true,
       handoffTimeoutMinutes: 120,
       welcomeMessage: 'Bienvenido',
       address: 'Calle Demo 1',
@@ -98,6 +99,7 @@ async function ensureDemoBusiness(): Promise<string> {
       evolutionInstanceName: INSTANCE_NAME,
       whatsappPhoneNumberId: PHONE_NUMBER_ID,
       isBotActive: true,
+      billingExempt: true,
       welcomeMessage: 'Bienvenido',
       address: 'Calle Demo 1',
       mapsUrl: 'https://maps.google.com/?q=demo',

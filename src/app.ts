@@ -11,6 +11,7 @@ import { logger } from './lib/logger.js';
 import { errorHandler, notFoundHandler } from './middleware/error-handler.js';
 import { appointmentsRouter } from './modules/appointments/index.js';
 import { authRouter } from './modules/auth/index.js';
+import { billingRouter } from './modules/billing/index.js';
 import { businessRouter } from './modules/business/index.js';
 import { catalogRouter } from './modules/catalog/index.js';
 import { closuresRouter } from './modules/closures/index.js';
@@ -138,6 +139,7 @@ export function createApp(): Express {
   app.use('/api/auth', authRouter);
   app.use('/api/users', usersRouter);
   app.use('/api/conversations', conversationsRouter);
+  app.use('/api/business/billing', billingRouter);
   app.use('/api/business', businessRouter);
   app.use('/api/catalog', catalogRouter);
   app.use('/api/staff', staffRouter);

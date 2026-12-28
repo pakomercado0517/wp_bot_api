@@ -1,5 +1,7 @@
+import { DateTime } from 'luxon';
 import { prisma } from '../../lib/prisma.js';
 import { AppError } from '../../middleware/error-handler.js';
+import { getBillingStatus } from '../billing/access.js';
 import {
   getBusinessService,
   updateBotService,
@@ -35,6 +37,8 @@ export async function listOperatorBusinessesService(): Promise<OperatorBusinessL
       name: true,
       createdAt: true,
       isBotActive: true,
+      billingExempt: true,
+      paidUntil: true,
       users: {
         where: { role: 'OWNER' },
         select: { email: true },
@@ -45,12 +49,16 @@ export async function listOperatorBusinessesService(): Promise<OperatorBusinessL
     orderBy: { createdAt: 'desc' },
   });
 
+  const now = DateTime.utc();
+
   return businesses.map((business) => ({
     id: business.id,
     name: business.name,
     ownerEmail: business.users[0]?.email ?? '',
     createdAt: business.createdAt,
     isBotActive: business.isBotActive,
+    billingStatus: getBillingStatus(business, now),
+    paidUntil: business.paidUntil,
   }));
 }
 

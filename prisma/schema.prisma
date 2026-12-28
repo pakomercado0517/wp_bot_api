@@ -60,6 +60,13 @@ enum AuthActionTokenType {
   EMAIL_CHANGE
 }
 
+enum PaymentMethod {
+  SPEI
+  CASH
+  DEBIT_CARD
+  CREDIT_CARD
+}
+
 model Business {
   id                    String   @id @default(cuid())
   name                  String
@@ -75,6 +82,8 @@ model Business {
   handoffTimeoutMinutes Int      @default(45) @map("handoff_timeout_minutes")
   cleanupMinutes        Int      @default(0) @map("cleanup_minutes")
   whatsappCloseNotifiedAt DateTime? @map("whatsapp_close_notified_at") @db.Timestamptz
+  billingExempt         Boolean  @default(false) @map("billing_exempt")
+  paidUntil             DateTime? @map("paid_until") @db.Timestamptz
   createdAt             DateTime @default(now()) @map("created_at") @db.Timestamptz
   updatedAt             DateTime @updatedAt @map("updated_at") @db.Timestamptz
 
@@ -86,8 +95,32 @@ model Business {
   conversations   Conversation[]
   appointments    Appointment[]
   closures        BusinessClosure[]
+  payments        Payment[]
 
   @@map("businesses")
+}
+
+model Payment {
+  id                String        @id @default(cuid())
+  businessId        String        @map("business_id")
+  amount            Decimal       @db.Decimal(10, 2)
+  currency          String        @default("MXN")
+  method            PaymentMethod
+  reference         String?
+  paidOn            DateTime      @map("paid_on") @db.Date
+  months            Int
+  periodStart       DateTime      @map("period_start") @db.Timestamptz
+  periodEnd         DateTime      @map("period_end") @db.Timestamptz
+  previousPaidUntil DateTime?     @map("previous_paid_until") @db.Timestamptz
+  wasExempt         Boolean       @default(false) @map("was_exempt")
+  voidedAt          DateTime?     @map("voided_at") @db.Timestamptz
+  createdAt         DateTime      @default(now()) @map("created_at") @db.Timestamptz
+
+  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+
+  @@unique([reference], map: "payments_spei_reference_active_key", where: raw("method = 'SPEI'::\"PaymentMethod\" AND voided_at IS NULL"))
+  @@index([businessId, createdAt])
+  @@map("payments")
 }
 
 model BusinessHour {

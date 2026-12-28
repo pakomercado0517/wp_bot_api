@@ -6,6 +6,7 @@ import { prisma } from '../lib/prisma.js';
 import { logger } from '../lib/logger.js';
 import { evolutionMessenger } from '../lib/whatsapp/evolution-client.js';
 import { metaMessenger } from '../lib/whatsapp/meta-client.js';
+import { serviceActiveWhere } from '../modules/billing/access.js';
 
 export const REMINDER_POLL_MS = 5 * 60 * 1000;
 
@@ -211,7 +212,7 @@ export async function runAppointmentReminders(now = DateTime.utc()): Promise<voi
     where: {
       status: { in: [...activeStatuses] },
       startsAt: { gt: now.toJSDate(), lte: windowEnd },
-      business: { isBotActive: true },
+      business: { isBotActive: true, ...serviceActiveWhere(now) },
       customer: {
         conversation: { is: { handoffStatus: 'BOT_HANDLING' } },
       },

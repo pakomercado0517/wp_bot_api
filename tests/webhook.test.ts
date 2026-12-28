@@ -60,6 +60,8 @@ async function ensureDemoBusiness(): Promise<string> {
     where: { evolutionInstanceName: INSTANCE_NAME },
     update: {
       isBotActive: true,
+      billingExempt: true,
+      paidUntil: null,
       handoffTimeoutMinutes: 120,
       welcomeMessage: 'Bienvenido',
       address: 'Calle Demo 1',
@@ -71,6 +73,7 @@ async function ensureDemoBusiness(): Promise<string> {
       timezone: 'America/Mexico_City',
       evolutionInstanceName: INSTANCE_NAME,
       isBotActive: true,
+      billingExempt: true,
       welcomeMessage: 'Bienvenido',
       address: 'Calle Demo 1',
       mapsUrl: 'https://maps.google.com/?q=demo',
@@ -329,6 +332,59 @@ describe('POST /webhooks/evolution/:secret', () => {
       await prisma.business.update({
         where: { id: businessId },
         data: { isBotActive: true },
+      });
+    }
+  });
+
+  it('stays silent but stores the message when the payment has lapsed', async () => {
+    await prisma.business.update({
+      where: { id: businessId },
+      data: {
+        billingExempt: false,
+        paidUntil: DateTime.utc().minus({ days: 6 }).toJSDate(),
+      },
+    });
+
+    try {
+      const response = await request(app)
+        .post(`/webhooks/evolution/${WEBHOOK_SECRET}`)
+        .send(textPayload({ messageId: 'msg-unpaid', text: 'hola' }));
+
+      expect(response.status).toBe(200);
+      expect(response.body).toEqual({ status: 'processed' });
+      expect(sendTextMock).not.toHaveBeenCalled();
+      expect(
+        await prisma.message.count({ where: { whatsappMessageId: 'msg-unpaid' } }),
+      ).toBe(1);
+    } finally {
+      await prisma.business.update({
+        where: { id: businessId },
+        data: { billingExempt: true, paidUntil: null },
+      });
+    }
+  });
+
+  it('keeps replying during the grace period', async () => {
+    sendTextMock.mockResolvedValue({ whatsappMessageId: 'bot-reply-grace' });
+    await prisma.business.update({
+      where: { id: businessId },
+      data: {
+        billingExempt: false,
+        paidUntil: DateTime.utc().minus({ days: 4 }).toJSDate(),
+      },
+    });
+
+    try {
+      const response = await request(app)
+        .post(`/webhooks/evolution/${WEBHOOK_SECRET}`)
+        .send(textPayload({ messageId: 'msg-grace', text: 'hola' }));
+
+      expect(response.status).toBe(200);
+      expect(sendTextMock).toHaveBeenCalledOnce();
+    } finally {
+      await prisma.business.update({
+        where: { id: businessId },
+        data: { billingExempt: true, paidUntil: null },
       });
     }
   });
