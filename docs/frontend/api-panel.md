@@ -176,6 +176,11 @@ Ruta inexistente → **404** con `code: "NOT_FOUND"`.
 | `STAFF_IN_USE`             | 409  | Borrar persona con citas asociadas              |
 | `CLOSURE_NOT_FOUND`        | 404  | Día cerrado de otro negocio o inexistente       |
 | `CLOSURE_DATE_TAKEN`       | 409  | Esa fecha ya está cerrada                       |
+| `OPERATOR_UNAUTHORIZED`    | 401  | Clave de operador ausente o incorrecta          |
+| `PAYMENT_NOT_FOUND`        | 404  | Pago de otro negocio o inexistente              |
+| `PAYMENT_REFERENCE_TAKEN`  | 409  | Referencia SPEI ya registrada                   |
+| `PAYMENT_ALREADY_VOIDED`   | 409  | El pago ya estaba anulado                       |
+| `PAYMENT_NOT_VOIDABLE`     | 409  | La vigencia cambió después de ese pago          |
 | `INTERNAL_ERROR`           | 500  | Error no controlado                             |
 
 **Recomendación:** ramificar la UI por `error.code`, no solo por status HTTP.
@@ -737,6 +742,12 @@ Comprueba que el proceso responde. No requiere auth. Útil para pantallas de “
 
 ---
 
+### 7.12 Pagos y vigencia
+
+El dueño consulta `GET /api/business/billing`. El operador registra, anula y ajusta con `X-Operator-Key` bajo `/api/operator/businesses/:businessId`. Contratos, estados y pantallas: `frontend/docs/draft/pagos.md`.
+
+---
+
 ## 8. Sugerencias de implementación en el frontend
 
 ### Cliente HTTP
@@ -812,6 +823,13 @@ POST   /api/conversations/:id/handoff/return
 GET    /api/business
 PATCH  /api/business
 PATCH  /api/business/bot
+GET    /api/business/billing
+
+GET    /api/operator/businesses/:businessId/billing
+GET    /api/operator/businesses/:businessId/payments
+POST   /api/operator/businesses/:businessId/payments
+POST   /api/operator/businesses/:businessId/payments/:paymentId/void
+PATCH  /api/operator/businesses/:businessId/subscription
 
 GET    /api/catalog
 POST   /api/catalog

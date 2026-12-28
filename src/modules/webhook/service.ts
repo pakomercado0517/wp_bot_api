@@ -17,6 +17,7 @@ import {
   type StaffBoundAppointment,
 } from '../../bot/slots.js';
 import { env } from '../../config/env.js';
+import { isServiceActive } from '../billing/access.js';
 import { isInstantOnClosure, listClosuresInWindow } from '../closures/service.js';
 import { Prisma } from '../../generated/prisma/client.js';
 import { prisma } from '../../lib/prisma.js';
@@ -735,6 +736,8 @@ async function processInboundMessage(
       name: true,
       timezone: true,
       isBotActive: true,
+      billingExempt: true,
+      paidUntil: true,
       evolutionInstanceName: true,
       whatsappPhoneNumberId: true,
       welcomeMessage: true,
@@ -1030,7 +1033,7 @@ async function processInboundMessage(
   }
 
   const routeResult = routeMessage({
-    botActive: business.isBotActive,
+    botActive: business.isBotActive && isServiceActive(business, now),
     handoffStatus: persisted.handoffStatus,
     step: persisted.flowStep,
     context: persisted.flowContext,

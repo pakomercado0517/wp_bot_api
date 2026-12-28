@@ -26,6 +26,7 @@ describe('appointment concurrency', () => {
         timezone: 'America/Mexico_City',
         evolutionInstanceName: INSTANCE_NAME,
         isBotActive: true,
+        billingExempt: true,
         welcomeMessage: 'Bienvenido',
         address: 'Calle Demo 1',
         mapsUrl: 'https://maps.google.com/?q=demo',

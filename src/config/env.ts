@@ -6,6 +6,11 @@ loadEnv();
 /** Default de desarrollo. En production hay que fijar la URL pública del panel. */
 export const DEFAULT_PANEL_URL = 'http://localhost:5173';
 
+const optionalText = z.preprocess(
+  (value) => (typeof value === 'string' && value.trim() === '' ? undefined : value),
+  z.string().trim().optional(),
+);
+
 export const envSchema = z
   .object({
     NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
@@ -52,6 +57,13 @@ export const envSchema = z
       (value) => (typeof value === 'string' && value.trim() === '' ? undefined : value),
       z.string().url('API_PUBLIC_URL must be a valid URL').optional(),
     ),
+    /** Cuenta a la que los negocios transfieren su pago. Las tres o ninguna. */
+    BILLING_TRANSFER_BENEFICIARY: optionalText,
+    BILLING_TRANSFER_BANK: optionalText,
+    BILLING_TRANSFER_CLABE: optionalText.refine(
+      (value) => value === undefined || /^\d{18}$/.test(value),
+      'BILLING_TRANSFER_CLABE must have 18 digits',
+    ),
   })
   .superRefine((data, ctx) => {
     if (data.WHATSAPP_PROVIDER === 'meta') {
@@ -71,6 +83,23 @@ export const envSchema = z
             code: 'custom',
             path: [path],
             message: `${path} is required when WHATSAPP_PROVIDER is meta`,
+          });
+        }
+      }
+    }
+
+    const transfer = [
+      'BILLING_TRANSFER_BENEFICIARY',
+      'BILLING_TRANSFER_BANK',
+      'BILLING_TRANSFER_CLABE',
+    ] as const;
+    if (transfer.some((name) => data[name] !== undefined)) {
+      for (const name of transfer) {
+        if (data[name] === undefined) {
+          ctx.addIssue({
+            code: 'custom',
+            path: [name],
+            message: `${name} is required when transfer details are set`,
           });
         }
       }

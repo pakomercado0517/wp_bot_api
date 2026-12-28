@@ -105,4 +105,27 @@ describe('envSchema production', () => {
       expect(result.data.TRUST_PROXY).toBeUndefined();
     }
   });
+
+  it('takes the transfer details all together or not at all', () => {
+    const transfer = {
+      BILLING_TRANSFER_BENEFICIARY: 'Titular',
+      BILLING_TRANSFER_BANK: 'Banco',
+      BILLING_TRANSFER_CLABE: '012345678901234567',
+    };
+    expect(issuePaths({ ...productionBase, ...transfer })).toEqual([]);
+    expect(
+      issuePaths({
+        ...productionBase,
+        BILLING_TRANSFER_BENEFICIARY: '',
+        BILLING_TRANSFER_BANK: '',
+        BILLING_TRANSFER_CLABE: '',
+      }),
+    ).toEqual([]);
+    expect(
+      issuePaths({ ...productionBase, BILLING_TRANSFER_BANK: 'Banco' }),
+    ).toContain('BILLING_TRANSFER_CLABE');
+    expect(
+      issuePaths({ ...productionBase, ...transfer, BILLING_TRANSFER_CLABE: '123' }),
+    ).toContain('BILLING_TRANSFER_CLABE');
+  });
 });

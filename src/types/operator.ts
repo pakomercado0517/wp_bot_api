@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { BillingStatus } from './billing.js';
 import type { WhatsappConnectionState } from './whatsapp.js';
 
 export const operatorBusinessIdParamsSchema = z.object({
@@ -18,6 +19,8 @@ export type OperatorBusinessListItem = {
   ownerEmail: string;
   createdAt: Date;
   isBotActive: boolean;
+  billingStatus: BillingStatus;
+  paidUntil: Date | null;
 };
 
 export type OperatorWhatsappStatus = {
