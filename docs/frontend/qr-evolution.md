@@ -67,7 +67,7 @@ Número conectado:
 
 El QR caduca. Vuelve a llamar la misma ruta cada 10 segundos hasta que `state` sea `open`. Entonces quita la imagen y muestra que el número quedó conectado.
 
-No pidas más seguido: hay un límite de 120 llamadas cada 15 minutos. Si te pasas, la respuesta es 429 `RATE_LIMITED`.
+No pidas más seguido: hay un límite de 120 llamadas cada 15 minutos. Si te pasas, la respuesta es 429 `RATE_LIMITED`. En production, 20 claves de operador inválidas desde la misma IP en 15 minutos también responden 429; las consultas con la clave correcta no cuentan para ese tope.
 
 Si `state` no es `open` y `qr` viene `null`, sigue consultando. Evolution a veces tarda un momento en armar el código.
 
@@ -80,6 +80,6 @@ Si `state` no es `open` y `qr` viene `null`, sigue consultando. Evolution a vece
 | 404 | `BUSINESS_NOT_FOUND` | Ese negocio no existe. |
 | 503 | `API_PUBLIC_URL_REQUIRED` | El servidor no tiene la URL pública del API. Sin eso Evolution no puede avisar los mensajes. |
 | 502 | `EVOLUTION_CONNECT_FAILED` | Evolution no respondió o rechazó la conexión. Se puede reintentar. |
-| 429 | `RATE_LIMITED` | Demasiadas consultas. Espera y vuelve a pedir. |
+| 429 | `RATE_LIMITED` | Demasiadas consultas, o 20 fallos de clave en production. Espera y vuelve a pedir. |
 
 El alta sigue en [alta-operador.md](./alta-operador.md). Esta ruta tampoco usa el Bearer del dueño.
