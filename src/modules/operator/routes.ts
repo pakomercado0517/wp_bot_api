@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { operatorKeyRateLimit } from '../../middleware/operator-key-rate-limit.js';
 import { requireOperatorKey } from '../../middleware/require-operator-key.js';
 import { validate } from '../../middleware/validate.js';
 import { updateBotSchema, updateBusinessSchema } from '../../types/business.js';
@@ -20,6 +21,7 @@ import {
 
 export const operatorConsoleRouter: Router = Router();
 
+operatorConsoleRouter.use(operatorKeyRateLimit);
 operatorConsoleRouter.use(requireOperatorKey);
 
 operatorConsoleRouter.post('/invites', createInvite);

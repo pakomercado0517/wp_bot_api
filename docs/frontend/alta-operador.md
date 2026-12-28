@@ -87,7 +87,7 @@ La pantalla `/alta` guarda esa sesión y entra al panel. El backend manda el cor
 
 ## Consola
 
-Todas estas rutas piden `X-Operator-Key`.
+Todas estas rutas piden `X-Operator-Key`. En production, 20 claves inválidas o ausentes desde la misma IP en 15 minutos responden `429 RATE_LIMITED`. El uso con la clave correcta no consume ese cupo.
 
 | Método | Ruta | Uso |
 | --- | --- | --- |

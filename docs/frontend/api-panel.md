@@ -73,8 +73,12 @@ Configura en el frontend la URL del API (ej. `VITE_API_URL=http://localhost:3000
 | ------------------------------------ | ---------------------- | ------- |
 | Global `/api/*`                      | 100 peticiones / IP    | 15 min  |
 | Auth: `register`, `login`, `refresh`, `forgot-password`, `reset-password`, `verify-email`, `resend-verification` | **10** peticiones / IP | 15 min  |
+| `/api/operator` (solo production)     | **20** fallos de `X-Operator-Key` / IP | 15 min  |
+| `POST /api/operator/whatsapp/connection` | 120 peticiones / IP | 15 min  |
 
 `POST /api/auth/logout` solo entra en el límite global de `/api`.
+
+`/api/operator` no entra en el límite global de 100. En production, 20 respuestas `401 OPERATOR_UNAUTHORIZED` desde la misma IP bloquean 15 minutos. Las peticiones con clave válida no consumen ese cupo.
 
 No aplica al webhook. Ante exceso → **429** con `RATE_LIMITED` (detalle en [auth.md](./auth.md)).
 
@@ -159,7 +163,7 @@ Ruta inexistente → **404** con `code: "NOT_FOUND"`.
 | `INVALID_CREDENTIALS`      | 401  | Login fallido (no revela si el email existe)    |
 | `EMAIL_TAKEN`              | 409  | Registro con email ya usado                     |
 | `EVOLUTION_INSTANCE_TAKEN` | 409  | `evolutionInstanceName` ya existe               |
-| `RATE_LIMITED`             | 429  | Demasiados intentos en `/api` o en las rutas de auth con límite de 10 |
+| `RATE_LIMITED`             | 429  | Demasiados intentos en `/api`, en auth (límite de 10) o 20 fallos de `X-Operator-Key` en production |
 | `INVALID_REFRESH_TOKEN`    | 401  | Refresh ausente, revocado o vencido. Ir a login |
 | `VALIDATION_ERROR`         | 400  | Body/params inválidos                           |
 | `USER_NOT_FOUND`           | 404  | `/users/me` si el usuario ya no existe          |

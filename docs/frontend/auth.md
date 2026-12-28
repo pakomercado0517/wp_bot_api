@@ -256,6 +256,7 @@ Los enlaces de los correos apuntan a `{PANEL_URL}/verify-email?token=…`, `{PAN
 |--------|--------|---------|
 | Global `/api/*` | 100 peticiones / IP | 15 min |
 | Auth: `register`, `login`, `refresh`, `forgot-password`, `reset-password`, `verify-email`, `confirm-email-change`, `resend-verification`, `POST /api/users/email` | **10** peticiones / IP | 15 min |
+| `/api/operator` (solo production) | **20** fallos de `X-Operator-Key` / IP | 15 min |
 
 `POST /api/auth/logout` no tiene el límite de 10. Solo entra en el global de `/api`.
 

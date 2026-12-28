@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import rateLimit from 'express-rate-limit';
 import { authenticate } from '../../middleware/authenticate.js';
+import { operatorKeyRateLimit } from '../../middleware/operator-key-rate-limit.js';
 import { requireOperatorKey } from '../../middleware/require-operator-key.js';
 import { validate } from '../../middleware/validate.js';
 import { whatsappConnectionSchema } from '../../types/whatsapp.js';
@@ -28,6 +29,7 @@ export const operatorRouter: Router = Router();
 operatorRouter.post(
   '/whatsapp/connection',
   rateLimit(connectionRateLimit),
+  operatorKeyRateLimit,
   requireOperatorKey,
   validate({ body: whatsappConnectionSchema }),
   connectWhatsapp,

@@ -38,6 +38,17 @@ describe('requireOperatorKey', () => {
     });
   });
 
+  it('rejects a key with a different length', async () => {
+    const response = await request(app)
+      .post('/register')
+      .set('X-Operator-Key', 'corta');
+
+    expect(response.status).toBe(401);
+    expect(response.body).toMatchObject({
+      error: { code: 'OPERATOR_UNAUTHORIZED' },
+    });
+  });
+
   it('accepts the operator key', async () => {
     const response = await request(app)
       .post('/register')
